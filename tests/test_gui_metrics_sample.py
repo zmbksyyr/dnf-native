@@ -27,9 +27,9 @@ def main():
     command = [str(TOOLCHAIN / "x86_64-w64-mingw32-clang++.exe"), "-std=c++17", "-Wall", "-Wextra", "-Werror",
                "-O2", "-static", "-municode", "-DUNICODE", "-D_UNICODE", "-D_WIN32_WINNT=0x0601",
                str(ROOT / "tests/gui_metrics_probe.cpp"),
-               *[str(gui / (name + ".o")) for name in ("miniz", "miniz_tinfl", "miniz_zip")],
+               *[str(gui / (name + ".o")) for name in ("login-crypto", "miniz", "miniz_tinfl", "miniz_zip")],
                "-DMINIZ_NO_STDIO", "-DMINIZ_NO_TIME", "-DMINIZ_NO_ZLIB_APIS", "-DMINIZ_NO_DEFLATE_APIS",
-               "-luser32", "-lgdi32", "-lshell32", "-lole32", "-ladvapi32", "-lws2_32", "-lbcrypt", "-luxtheme",
+               "-luser32", "-lgdi32", "-lshell32", "-lole32", "-ladvapi32", "-lws2_32", "-lbcrypt", "-lcrypt32", "-luxtheme",
                "-lcomctl32", "-lpsapi", "-o", str(exe)]
     subprocess.run(command, check=True)
     record = {"os": platform.platform(), "target_pid": args.pid, "command": command,
