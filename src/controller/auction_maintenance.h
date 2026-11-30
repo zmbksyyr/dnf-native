@@ -113,6 +113,7 @@ inline Inspection inspect(const std::wstring &exe,const std::wstring &instance,c
         L" → UTF-8 索引；装备等级上限 "+std::to_wstring(c.max_level)+L"，锻造上限 "+std::to_wstring(c.max_refine)+
         L"\r\n可索引定义 "+std::to_wstring(c.items.size()-c.excluded)+L"，待处理定义 "+std::to_wstring(c.excluded)+
         L"；存量订单 "+std::to_wstring(out.orders)+L"，不兼容订单 "+std::to_wstring(out.conflicts.size())+L"\r\n";
+    if(c.categories_from_reference) out.report+=L"当前 PVF 分类表为空：按随包 PVF 的相同物品类型、子类型和物品组匹配；分类不唯一的定义不生成索引\r\n";
     out.report+=L"存量均价记录 "+std::to_wstring(out.prices)+L"，不兼容均价组 "+std::to_wstring(out.price_conflicts.size())+L"（可用红字“清空均价数据”处理）\r\n";
     out.report+=index_matches(instance,paths,c.pvf_hash)?L"索引匹配：两市场已同步当前 PVF\r\n":L"索引匹配：尚未同步，或文件/PVF 已变化\r\n";
     unsigned displayed=0;
@@ -234,7 +235,8 @@ inline std::string dp2_script(const std::wstring &assets,const std::wstring &ins
 }
 inline std::wstring maintain(const std::wstring &exe,const std::wstring &instance,const std::wstring &assets,
     std::vector<Service> &services,HANDLE job,int operation,int scope,const Options &o,const std::function<void()> &identity) {
-    identity(); auto pvf=game_pvf(services); auto paths=indexes(services); auto c=catalog(pvf);
+    identity(); auto pvf=game_pvf(services); auto paths=indexes(services);
+    auto c=catalog(pvf,[&] { return ResourceZip(assets+L"\\native.zip").read("home/neople/game/Script.pvf"); });
     auto check=inspect(exe,instance,c,paths,o,scope);
     std::string details;
     for(const auto &v:c.items) if(!v.second.reason.empty()) details+=std::to_string(v.first)+"\t"+v.second.reason+"\t"+v.second.signature+"\n";

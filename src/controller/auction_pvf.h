@@ -1,5 +1,6 @@
-// Independent PVF reader. Category evidence comes from this PVF's own iteminfo
-// and definition types; ambiguous categories are reported, never invented.
+// Independent PVF reader. Prefer the selected PVF's own category evidence.
+// A missing table can use exact semantic descriptors from the packaged PVF;
+// ambiguous categories are reported, never inferred from matching item IDs.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <set>
 #include <sstream>
 #include <algorithm>
+#include <functional>
 
 namespace market {
 inline uint32_t word(const std::string &s,size_t at) {
@@ -57,7 +59,8 @@ class Pvf {
     }
 public:
     UINT encoding=0;
-    explicit Pvf(const std::wstring &path) : data(read_file(path)) {
+    explicit Pvf(const std::wstring &path) : Pvf(read_file(path)) {}
+    explicit Pvf(std::string bytes) : data(std::move(bytes)) {
         uint32_t guid=word(data,0); size_t head=4ull+guid;
         uint32_t length=word(data,head+4),crc=word(data,head+8),count=word(data,head+12);
         base=head+16ull+length;
@@ -136,6 +139,7 @@ struct Catalog {
     std::map<int,Definition> items;
     unsigned max_level=1, max_refine=7, excluded=0;
     UINT encoding=0;
+    bool categories_from_reference=false;
     std::string pvf_hash;
     std::string dat() const {
         std::string s;
@@ -165,11 +169,12 @@ inline std::map<int,Fields> parse_dat(const std::string &text) {
     }
     return rows;
 }
-inline Catalog catalog(const std::wstring &path) {
-    Catalog out; out.pvf_hash=file_sha256(path); Pvf p(path); out.encoding=p.encoding;
+inline std::map<int,Fields> pvf_iteminfo(Pvf &p) {
     std::map<int,Fields> raw;
     if(p.has("etc/iteminfo.dat")) {
-        auto t=Pvf::tokens(p.file("etc/iteminfo.dat")); size_t i=0;
+        auto bytes=p.file("etc/iteminfo.dat");
+        if(bytes.empty()) return raw;
+        auto t=Pvf::tokens(bytes); size_t i=0;
         while(i<t.size()) {
             // The packaged Big5 PVF ends this table with an [explain] string.
             // It describes the file, rather than adding another iteminfo row.
@@ -183,6 +188,52 @@ inline Catalog catalog(const std::wstring &path) {
             raw[std::stoi(f[0])]=f;
         }
     }
+    return raw;
+}
+using Attributes=std::map<std::string,std::vector<std::string>>;
+inline Attributes item_attributes(Pvf &p,const std::vector<Token> &t,bool category_only=false) {
+    Attributes attrs;
+    for(size_t j=0;j<t.size();++j) if(t[j].type==5) {
+        auto label=p.text(t[j].value);
+        if(category_only && label!="[equipment type]" && label!="[stackable type]" && label!="[sub type]" && label!="[item group name]") continue;
+        if(label!="[name]" && label!="[name2]" && label!="[rarity]" && label!="[minimum level]" && label!="[equipment type]" && label!="[stackable type]" && label!="[sub type]" && label!="[usable job]" && label!="[item group name]") continue;
+        auto &values=attrs[label];
+        while(j+1<t.size() && t[j+1].type!=5) { ++j; values.push_back(p.value(t,j,label=="[name2]")); }
+    }
+    return attrs;
+}
+inline std::string category_descriptor(const std::string &family,const Attributes &attrs) {
+    std::string key=family;
+    for(const char *label:{family=="equipment"?"[equipment type]":"[stackable type]","[sub type]","[item group name]"}) {
+        key+='|'; auto values=attrs.find(label);
+        if(values==attrs.end()) { if(std::string(label)=="[sub type]") key+="1:0"; continue; }
+        for(const auto &value:values->second) key+=std::to_string(value.size())+":"+value;
+    }
+    return key;
+}
+inline std::map<std::string,std::set<std::string>> category_reference(Pvf &p) {
+    auto raw=pvf_iteminfo(p); std::map<std::string,std::set<std::string>> out;
+    for(const std::string family:{"equipment","stackable"}) {
+        auto list=Pvf::tokens(p.file(family+"/"+family+".lst"));
+        for(size_t i=0;i+1<list.size();i+=2) {
+            if(list[i].type!=2 || list[i+1].type!=7) throw std::runtime_error("PVF item list has unknown grammar");
+            auto row=raw.find(list[i].value);
+            if(row==raw.end() || std::stoul(row->second[16])==0 || std::stoul(row->second[16])>65535) continue;
+            auto name=normalized(p.raw_string(list[i+1].value)); if(!p.has(name)) name=family+"/"+name;
+            try { out[category_descriptor(family,item_attributes(p,Pvf::tokens(p.file(name)),true))].insert(row->second[16]); }
+            catch(const std::exception &) {} // Unsupported definitions cannot supply category evidence.
+        }
+    }
+    return out;
+}
+inline Catalog catalog(const std::wstring &path,const std::function<std::string()> &reference={}) {
+    Catalog out; out.pvf_hash=file_sha256(path); Pvf p(path); out.encoding=p.encoding;
+    auto raw=pvf_iteminfo(p);
+    std::map<std::string,std::set<std::string>> reference_categories;
+    if(raw.empty() && reference) {
+        Pvf packaged(reference()); reference_categories=category_reference(packaged);
+        out.categories_from_reference=true;
+    }
     std::map<std::string,std::set<std::string>> categories;
     std::map<int,std::vector<std::string>> category_keys;
     for(const std::string family:{"equipment","stackable"}) {
@@ -192,13 +243,7 @@ inline Catalog catalog(const std::wstring &path) {
             int id=list[i].value; Definition d; d.fields.fill("0"); d.fields[0]=std::to_string(id);
             std::string name=normalized(p.raw_string(list[i+1].value)); if(!p.has(name)) name=family+"/"+name;
             try {
-                auto t=Pvf::tokens(p.file(name)); std::map<std::string,std::vector<std::string>> attrs;
-                for(size_t j=0;j<t.size();++j) if(t[j].type==5) {
-                    auto label=p.text(t[j].value);
-                    if(label!="[name]" && label!="[name2]" && label!="[rarity]" && label!="[minimum level]" && label!="[equipment type]" && label!="[stackable type]" && label!="[sub type]" && label!="[usable job]") continue;
-                    auto &values=attrs[label];
-                    while(j+1<t.size() && t[j+1].type!=5) { ++j; values.push_back(p.value(t,j,label=="[name2]")); }
-                }
+                auto attrs=item_attributes(p,Pvf::tokens(p.file(name)));
                 auto scalar=[&](const std::string &s,const std::string &fallback) { auto a=attrs.find(s); return a==attrs.end() || a->second.empty() ? fallback : a->second[0]; };
                 if(raw.count(id)) d.fields=raw.at(id);
                 d.fields[0]=std::to_string(id); d.fields[1]=scalar("[rarity]","0");
@@ -233,7 +278,11 @@ inline Catalog catalog(const std::wstring &path) {
                 d.signature=type+":"+p.identity(name);
                 if(raw.count(id) && std::stoul(d.fields[16])>0 && std::stoul(d.fields[16])<=65535) {
                     for(const auto &key:keys) categories[key].insert(d.fields[16]);
-                } else d.fields[16]="0";
+                } else {
+                    d.fields[16]="0";
+                    auto hint=reference_categories.find(category_descriptor(family,attrs));
+                    if(hint!=reference_categories.end() && hint->second.size()==1) d.fields[16]=*hint->second.begin();
+                }
             } catch(const std::exception &e) { d.reason=e.what(); }
             if(!out.items.emplace(id,std::move(d)).second) throw std::runtime_error("PVF duplicates an item ID between definitions");
         }

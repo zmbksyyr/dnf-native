@@ -88,6 +88,18 @@ public:
         }
         return result;
     }
+    std::string read(const std::string &name) {
+        auto entries = files();
+        auto item = entries.find(name);
+        if (item == entries.end()) throw std::runtime_error("ZIP resource is missing: " + name);
+        size_t size = 0;
+        void *bytes = mz_zip_reader_extract_to_heap(&zip, item->second, &size, 0);
+        if (!bytes) throw std::runtime_error("Read ZIP resource failed: " + name);
+        try {
+            std::string result(static_cast<const char *>(bytes), size);
+            mz_free(bytes); return result;
+        } catch (...) { mz_free(bytes); throw; }
+    }
     void extract(const std::map<std::string, std::wstring> &targets, bool complete = true) {
         auto entries = files();
         if (complete && entries.size() != targets.size()) throw std::runtime_error("ZIP file list differs from manifest");
