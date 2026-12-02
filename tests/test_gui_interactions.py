@@ -29,6 +29,8 @@ user.GetSysColor.argtypes, user.GetSysColor.restype = [c.c_int], w.DWORD
 user.GetCursorPos.argtypes = [c.POINTER(w.POINT)]
 user.SetCursorPos.argtypes = [c.c_int, c.c_int]
 user.SetForegroundWindow.argtypes = [w.HWND]
+user.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
+user.WindowFromPoint.argtypes, user.WindowFromPoint.restype = [w.POINT], w.HWND
 user.IsWindowVisible.argtypes = [w.HWND]
 user.GetMenuItemCount.argtypes = [w.HMENU]
 user.GetMenuItemID.argtypes = [w.HMENU, c.c_int]
@@ -118,7 +120,9 @@ def main():
                      "previous tooltip hidden",5)
             area=w.RECT()
             user.SendMessageW(grid,0x198,index,c.addressof(area))
-            user.SetCursorPos(origin.x+(area.left+area.right)//2,origin.y+(area.top+area.bottom)//2)
+            target=w.POINT(origin.x+(area.left+area.right)//2,origin.y+(area.top+area.bottom)//2)
+            user.SetCursorPos(target.x,target.y)
+            assert user.WindowFromPoint(target)==grid, (name,"mouse target covered",user.WindowFromPoint(target))
             tip=wait_for(lambda: next((tip for tip in windows(process.pid,"tooltips_class32")
                                       if user.IsWindowVisible(tip) and title(tip)),None),
                          name+" real mouse hover",5)
@@ -139,6 +143,10 @@ def main():
         process = subprocess.Popen([str(gui), *(["--instance", str(initial)] if initial else [])], env=environment)
         window = wait_for(lambda: next(iter(windows(process.pid, "DNFNativeController")), None), "controller")
         user.ShowWindow(window, 4)
+        # Presented-pixel and real mouse tests need an unobscured fixture.
+        # Raise only this short-lived test window; do not minimize another app,
+        # whose window thread may not be pumping synchronous messages.
+        assert user.SetWindowPos(window, w.HWND(-1), 0, 0, 0, 0, 0x13)
         wait_for(lambda: len(rows(window)) == service_count, "service cards")
 
     def close():
@@ -222,7 +230,16 @@ def main():
 
         click(window, 300)
         market = wait_for(lambda: next(iter(windows(process.pid, "DnfNativeMarketMaintenance")), None), "market")
-        focus(market, user.GetDlgItem(market, 301))
+        client_select = wait_for(lambda: user.GetDlgItem(market, 291) if user.IsWindowVisible(market) else None,
+                                 "feature window controls")
+        robot_enabled = config.getboolean("robot", "enabled", fallback=False)
+        assert all(bool(user.IsWindowEnabled(user.GetDlgItem(market, identifier))) is not robot_enabled
+                   for identifier in (301, 302, 304))
+        checks["native_auction_controls_respect_robot_ownership"] = True
+        # Robot owns auction maintenance in this fixture, so its native auction
+        # checkboxes are intentionally disabled. Escape still works from the
+        # independent client-selection button; do not try focusing a disabled box.
+        focus(market, client_select)
         key(market, 27)
         wait_for(lambda: not user.IsWindow(market), "Esc closes market")
         assert user.IsWindowEnabled(window)
