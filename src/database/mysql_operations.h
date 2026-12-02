@@ -47,7 +47,15 @@ static void cold_database(const std::wstring &instance) {
                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
 }
 
-static void copy_tree(const std::wstring &source, const std::wstring &target) {
+static void copy_tree(const std::wstring &source_path, const std::wstring &target_path) {
+    // Restore adds its journal and shadow directories below the instance.
+    // Their files can exceed MAX_PATH even when the instance cwd is short
+    // enough for official MySQL. Keep extended paths inside cold file I/O.
+    auto file_path = [](const std::wstring &path) {
+        if (path.compare(0, 4, L"\\\\?\\") == 0) return path;
+        return path.compare(0, 2, L"\\\\") == 0 ? L"\\\\?\\UNC\\" + path.substr(2) : L"\\\\?\\" + path;
+    };
+    std::wstring source = file_path(source_path), target = file_path(target_path);
     require(!(GetFileAttributesW(source.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT), "Snapshot cannot follow a directory link");
     private_directory(target);
     WIN32_FIND_DATAW item;
@@ -90,7 +98,7 @@ class Maintenance {
     }
 public:
     Maintenance(const std::wstring &payload, const std::wstring &database, const std::wstring &operation)
-        : root(payload), instance(database), work(operation), endpoint(L"DNFMaintenance" + wide(random_secret().c_str())),
+        : root(payload), instance(instance_directory(database, true)), work(operation), endpoint(L"DNFMaintenance" + wide(random_secret().c_str())),
           input(input_file(L"NUL")), log(private_file(work + L"\\server.private.log")),
           server(launch(root, instance, L"mysqld", {L"--defaults-file=server.cnf", L"--skip-networking",
                         L"--shared-memory", L"--shared-memory-base-name=" + endpoint, L"--console"}, input.handle, log.handle, log.handle)) {

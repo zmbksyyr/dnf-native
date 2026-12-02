@@ -13,7 +13,7 @@ inline void require(bool ok, const char *operation) {
     if (!ok) throw std::runtime_error(std::string(operation) + " (Win32 " + std::to_string(GetLastError()) + ")");
 }
 
-inline std::wstring instance_directory(const std::wstring &value) {
+inline std::wstring instance_directory(const std::wstring &value, bool prefer_short = false) {
     if (value.empty()) throw std::runtime_error("Choose an instance directory first");
     std::vector<wchar_t> buffer(32768);
     DWORD size = GetFullPathNameW(value.c_str(), static_cast<DWORD>(buffer.size()), buffer.data(), nullptr);
@@ -23,7 +23,7 @@ inline std::wstring instance_directory(const std::wstring &value) {
     if (path.compare(0, 4, L"\\\\?\\") == 0) {
         path = path.compare(4, 4, L"UNC\\") == 0 ? L"\\\\" + path.substr(8) : path.substr(4);
     }
-    if (path.size() < MAX_PATH) return path;
+    if (path.size() < MAX_PATH && !prefer_short) return path;
     // The official MySQL 5.7 process cannot use an extended-length working
     // directory. An existing filesystem short name still refers to the same
     // directory, so locks, database identity and cold copies remain in place.
@@ -35,6 +35,7 @@ inline std::wstring instance_directory(const std::wstring &value) {
         else if (short_path.compare(0, 4, L"\\\\?\\") == 0) short_path.erase(0, 4);
         if (short_path.size() < MAX_PATH) return short_path;
     }
+    if (path.size() < MAX_PATH) return path;
     throw std::runtime_error("Instance path exceeds the official MySQL working-directory limit and has no usable short name; choose a shorter directory");
 }
 

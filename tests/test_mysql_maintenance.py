@@ -30,6 +30,10 @@ def main():
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     probe = BUILD / "probes" / stamp / "mysql-maintenance"
     instance = probe / "中文实例 (native)"
+    # The restore journal adds another 71 characters before the data files.
+    # Exercise that internal MAX_PATH crossing even with a short output root.
+    if len(str(instance)) < 128:
+        instance = instance.with_name(instance.name + "x" * (128 - len(str(instance))))
     instance.mkdir(parents=True)
     before = tree_identity(source / "data")
     shutil.copytree(source / "data", instance / "data")
@@ -46,6 +50,9 @@ def main():
                "sources": {name: sha256(ROOT / name) for name in
                            ["src/database/mysql_control.cpp", "src/database/mysql_operations.h", "tools/build_mysql.py"]},
                "checks": {}, "commands": [], "forced_cleanup": False}
+    receipt["longest_shadow_data_path"] = max(
+        len(str(instance / ".mysql" / ("restore-" + "x" * 48) / "shadow/data" / path.relative_to(source / "data")))
+        for path in (source / "data").rglob("*") if path.is_file())
     checks = receipt["checks"]
     index = 0
     server = None
@@ -159,6 +166,7 @@ def main():
         running_sql(text_query, expected_text)
         checks["latin1_and_unicode_stored_text_bytes_preserved"] = True
         checks["native_shadow_restore_byte_exact"] = True
+        checks["internal_shadow_paths_beyond_max_path_restored"] = receipt["longest_shadow_data_path"] >= 260
         checks["innodb_myisam_binary_rows_and_extra_schema_removal"] = True
         checks["accounts_routines_events_and_triggers_restored"] = True
         snapshots = list((instance / ".mysql").glob("restore-*/previous-data"))
@@ -224,7 +232,9 @@ def main():
             if phase != "before_rename":
                 (target / "data").rename(work / "previous-data")
             if phase == "after_activation":
-                shutil.copytree(snapshots[0], target / "data")
+                # CopyFile2 in Python also needs extended paths for the retained
+                # deep snapshot; this copy prepares a recovery fixture only.
+                shutil.copytree("\\\\?\\" + str(snapshots[0]), "\\\\?\\" + str(target / "data"))
             (target / "restore.pending").write_text(leaf, encoding="ascii")
             blocked = invoke("mysqld", ["--version"], check=False, target=target)
             if blocked.returncode == 0 or b"requires recover" not in blocked.stderr:

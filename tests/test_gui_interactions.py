@@ -232,6 +232,11 @@ def main():
         market = wait_for(lambda: next(iter(windows(process.pid, "DnfNativeMarketMaintenance")), None), "market")
         client_select = wait_for(lambda: user.GetDlgItem(market, 291) if user.IsWindowVisible(market) else None,
                                  "feature window controls")
+        # WM_CREATE queues an asynchronous client-status check. A child can
+        # report enabled while its parent panel is disabled by that worker.
+        wait_for(lambda: user.IsWindowEnabled(market) and
+                 all("检查中" not in title(user.GetDlgItem(market, identifier)) for identifier in (295, 296)),
+                 "feature client-status check completed")
         robot_enabled = config.getboolean("robot", "enabled", fallback=False)
         assert all(bool(user.IsWindowEnabled(user.GetDlgItem(market, identifier))) is not robot_enabled
                    for identifier in (301, 302, 304))
@@ -239,6 +244,8 @@ def main():
         # Robot owns auction maintenance in this fixture, so its native auction
         # checkboxes are intentionally disabled. Escape still works from the
         # independent client-selection button; do not try focusing a disabled box.
+        user.SetForegroundWindow(market)
+        user.SendMessageW(market, 0, 0, 0)
         focus(market, client_select)
         key(market, 27)
         wait_for(lambda: not user.IsWindow(market), "Esc closes market")
