@@ -1,14 +1,15 @@
 """Exercise actual GM launch and optional client synchronization on file-only fixtures."""
-import argparse,configparser,ctypes as c,datetime,hashlib,json,os,shutil,subprocess,sys,time
+import argparse,configparser,ctypes as c,datetime,json,os,shutil,subprocess,sys,zipfile
 from pathlib import Path
 from ctypes import wintypes as w
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from bootstrap import BUILD,sha256
+from big5_training_ui import FIXED_SHA256, ORIGINAL_SHA256
 from gui_support import user,kernel,windows,children,pid_of,title,click,select_folder,wait_for,screenshot,log_text
 from test_login import external_test_key
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('--gui',type=Path,required=True);p.add_argument('--source-instance',type=Path,required=True);p.add_argument('--client',type=Path,required=True);args=p.parse_args()
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('--gui',type=Path,required=True);p.add_argument('--source-instance',type=Path,required=True);p.add_argument('--client',type=Path,required=True);p.add_argument('--check-big5-repair',action='store_true');args=p.parse_args()
  repo=Path(__file__).resolve().parents[1];gui=args.gui.resolve(strict=True);source=args.source_instance.resolve(strict=True);original=args.client.resolve(strict=True)
  work=BUILD/'probes'/datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')/'gui-client';work.mkdir(parents=True)
  instance=work/'instance';game=instance/'home/neople/game';game.mkdir(parents=True)
@@ -30,7 +31,7 @@ def main():
   return wait_for(lambda:next(iter(windows(process.pid,'DNFNativeController')),None),'controller')
  def open_features(h):
   click(h,300);m=wait_for(lambda:next(iter(windows(process.pid,'DnfNativeMarketMaintenance')),None),'features')
-  wait_for(lambda:'检查中'not in title(user.GetDlgItem(m,295)),'client status');return m
+  wait_for(lambda:user.IsWindowEnabled(m) and '检查中' not in title(user.GetDlgItem(m,295)),'client status');return m
  def select(m,path):
   owner=next(iter(windows(process.pid,'DNFNativeController')));user.SendMessageW(owner,0x111,284,0);before=title(user.GetDlgItem(owner,206))
   click(m,291);select_folder(process,path)
@@ -75,6 +76,70 @@ def main():
   assert (game/'privatekey.pem').read_bytes()==(empty/'private_key.pem').read_bytes();assert title(user.GetDlgItem(m,296))=='● 密钥 一致';checks['missing_client_keys_use_default_pair_without_rename']=True
   user.PostMessageW(m,0x10,0,0);wait_for(lambda:not user.IsWindow(m),'close features');close(h)
   h=start();m=open_features(h);assert str(empty)==title(user.GetDlgItem(m,294));assert title(user.GetDlgItem(m,295))=='● PVF 一致'and title(user.GetDlgItem(m,296))=='● 密钥 一致';checks['selection_and_equality_survive_reopening']=True
+  if args.check_big5_repair:
+   user.PostMessageW(m,0x10,0,0)
+   wait_for(lambda:not user.IsWindow(m),'close features before changing fixture')
+   repair_client=work/'repair-client'
+   repair_client.mkdir()
+   client_pvf=repair_client/'Script.pvf'
+   instance_pvf=game/'Script.pvf'
+   archive_member='home/neople/game/Script.pvf'
+   with zipfile.ZipFile(repo/'resources/native.zip') as archive, archive.open(archive_member) as source_pvf, client_pvf.open('xb') as output:
+    shutil.copyfileobj(source_pvf,output)
+   with zipfile.ZipFile(gui.parent/'resources/native.zip') as archive, archive.open(archive_member) as source_pvf, instance_pvf.open('wb') as output:
+    shutil.copyfileobj(source_pvf,output)
+   assert sha256(client_pvf)==ORIGINAL_SHA256 and sha256(instance_pvf)==FIXED_SHA256
+   shutil.copy2(client/'private_key.pem',repair_client/'private_key.pem')
+   m=open_features(h)
+   select(m,repair_client)
+   repair_button=user.GetDlgItem(m,297)
+   hint=user.GetDlgItem(m,298)
+   assert user.IsWindowEnabled(repair_button) and '通关重进' in title(hint)
+   assert sha256(client_pvf)==ORIGINAL_SHA256 and sha256(instance_pvf)==FIXED_SHA256
+   assert (game/'privatekey.pem').read_bytes()==(repair_client/'private_key.pem').read_bytes()
+   assert not list(repair_client.glob('Script.pvf.before-*'))
+   checks['known_big5_detected_without_write_or_instance_downgrade']=True
+   screenshot(m,work/'big5-pvf-repair-available.png')
+
+   def repair(expected):
+    previous=log_text(h)
+    click(m,297)
+    wait_for(lambda:expected in log_text(h)[len(previous):],expected,120)
+    wait_for(lambda:user.IsWindowEnabled(user.GetDlgItem(m,291)),'repair finished',120)
+
+   locked=kernel.CreateFileW(str(client_pvf),0x80000000,1,None,3,0,None)
+   assert locked and locked!=w.HANDLE(-1).value
+   try:repair('操作失败')
+   finally:kernel.CloseHandle(locked)
+   assert sha256(client_pvf)==ORIGINAL_SHA256 and user.IsWindowEnabled(repair_button)
+   assert not list(repair_client.glob('Script.pvf.fix-*'))
+   checks['locked_client_preserved_and_can_retry']=True
+
+   repair('客户端 PVF 修复完成')
+   backups=list(repair_client.glob('Script.pvf.before-*'))
+   assert backups and all(sha256(backup)==ORIGINAL_SHA256 for backup in backups)
+   assert any(str(backup) in log_text(h) for backup in backups)
+   assert sha256(client_pvf)==FIXED_SHA256 and sha256(instance_pvf)==FIXED_SHA256
+   assert not user.IsWindowEnabled(repair_button) and not title(hint)
+   assert title(user.GetDlgItem(m,295))=='● PVF 一致'
+   checks['one_click_repairs_client_and_preserves_original_backup']=True
+
+   shutil.copy2(backups[0],client_pvf)
+   shutil.copy2(backups[0],instance_pvf)
+   wait_for(lambda:user.IsWindowEnabled(repair_button),'original PVF detected again',20)
+   repair('客户端 PVF 修复完成')
+   assert sha256(client_pvf)==FIXED_SHA256 and sha256(instance_pvf)==ORIGINAL_SHA256
+   assert title(user.GetDlgItem(m,295))=='● PVF 不一致'
+   previous=log_text(h)
+   click(m,292)
+   wait_for(lambda:'客户端同步完成' in log_text(h)[len(previous):] and title(user.GetDlgItem(m,295))=='● PVF 一致','import repaired PVF',120)
+   assert sha256(instance_pvf)==FIXED_SHA256
+   checks['existing_instance_can_import_repaired_client_pvf']=True
+
+   with client_pvf.open('ab') as output:output.write(b'custom PVF fixture')
+   wait_for(lambda:title(user.GetDlgItem(m,295))=='● PVF 不一致','custom PVF observed',20)
+   assert not user.IsWindowEnabled(repair_button) and not title(hint)
+   checks['custom_pvf_is_not_offered_replacement']=True
   user.PostMessageW(m,0x10,0,0);wait_for(lambda:not user.IsWindow(m),'close features')
   # Click the independent binary and verify its process owns a real GM window.
   before_pids=set(subprocess.check_output(['powershell.exe','-NoProfile','-Command','(Get-Process DNF_GM -ErrorAction SilentlyContinue).Id'],text=True).split())

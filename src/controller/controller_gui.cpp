@@ -19,7 +19,7 @@ enum { INSTANCE = 101, BROWSE, PORT, INITIALIZE = 110, START, STOP, BACKUP, REST
        SERVICE_IP = 250, IP_APPLY, CREATE_INSTANCE = 260, DELETE_INSTANCE, CHECK_RESOURCES };
 enum { INSTANCE_MORE = 280, DATABASE_INFO = 282, LOG_FILTER,
        LOG_CONSOLE_TAB, LOG_SERVICE_TAB, LOG_ERROR_TAB, LOG_MYSQL_TAB, LOG_FILES,
-       GM_OPEN=290, CLIENT_SELECT, CLIENT_IMPORT, CLIENT_CHECK, CLIENT_PATH, CLIENT_PVF, CLIENT_KEYS };
+       GM_OPEN=290, CLIENT_SELECT, CLIENT_IMPORT, CLIENT_CHECK, CLIENT_PATH, CLIENT_PVF, CLIENT_KEYS, CLIENT_FIX_PVF, CLIENT_PVF_HINT };
 // The log-file menu posts these command ids for the source at that offset. The
 // window handles them directly as well, so a source can be opened without the
 // popup; the menu and the message share one contract.
@@ -233,6 +233,8 @@ struct App {
             auto text=std::wstring(L"● ")+(pair.first==CLIENT_PVF?L"PVF ":L"密钥 ")+state;
             SetWindowTextW(GetDlgItem(market_window,pair.first),text.c_str());
         }
+        SetWindowTextW(GetDlgItem(market_window,CLIENT_PVF_HINT),
+            client_status.reentry_fix?L"旧版 BIG5 PVF 会在通关重进时闪退。请退出游戏后修复。":L"");
     }
     std::wstring market_report = L"点击“检查兼容性”读取当前 PVF 与存量订单。";
     HFONT font = nullptr, strong_font = nullptr, log_font = nullptr, small_font = nullptr;
@@ -733,6 +735,7 @@ struct App {
             EnableWindow(market_window,TRUE);
             EnableWindow(GetDlgItem(market_window,CLIENT_SELECT),!active && !pending);
             EnableWindow(GetDlgItem(market_window,CLIENT_IMPORT),!active && !pending && !client_sync::selected(current).empty());
+            EnableWindow(GetDlgItem(market_window,CLIENT_FIX_PVF),!pending && client_status.reentry_fix);
             bool frida=setting(current+L"\\services.ini",L"plugins",L"mode")==L"frida";
             EnableWindow(GetDlgItem(market_window,MARKET_DP2),
                          (frida && market_guard_supported) || market::options(current).dp2);
@@ -869,13 +872,20 @@ struct App {
                     }
                     start_service(service,instance,service_job);
                 };
-                if(id==CLIENT_IMPORT || id==CLIENT_CHECK) {
+                if(id==CLIENT_IMPORT || id==CLIENT_CHECK || id==CLIENT_FIX_PVF) {
                     if(id==CLIENT_IMPORT) {
                         if(instance_pending()) throw std::runtime_error("Complete instance maintenance before client import");
                         result->details=client_sync::import(instance,services,target);
                         result->status=L"客户端同步完成";
                     }
+                    if(id==CLIENT_FIX_PVF) {
+                        if(instance_pending()) throw std::runtime_error("Complete instance maintenance before client PVF repair");
+                        result->details=client_sync::fix_client_pvf(instance,assets);
+                        result->status=L"客户端 PVF 修复完成";
+                    }
                     result->client=client_sync::inspect(instance,services);
+                    if(id==CLIENT_FIX_PVF && result->client.pvf==2)
+                        result->details+=L"\r\n如需将修复版导入实例，请停服后点击“重新同步”。";
                 } else if(id>=market::Check && id<=market::Reset) {
                     if(GetPrivateProfileIntW(L"robot",L"enabled",0,(instance+L"\\services.ini").c_str())==1)
                         throw std::runtime_error("Robot owns market maintenance; use Robot controls");
@@ -1074,7 +1084,7 @@ struct App {
                 result->details += L"\r\n" + result->status;
                 if (id == BACKUP || id == RESTORE || id == RECOVER) result->maintenance = result->status;
                 result->stopped = owned.process && WaitForSingleObject(owned.process, 0) == WAIT_OBJECT_0;
-                if(id==CLIENT_IMPORT) result->client=client_sync::inspect(instance,services);
+                if(id==CLIENT_IMPORT || id==CLIENT_FIX_PVF) result->client=client_sync::inspect(instance,services);
             }
             PostMessageW(window, DONE_MESSAGE, 0, reinterpret_cast<LPARAM>(result.release()));
         });
@@ -1726,7 +1736,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
             if (!result->maintenance.empty()) app->maintenance_summary = result->maintenance;
             app->show_services();
             if(app->operation!=CLIENT_CHECK || !result->success) app->finish(*result);
-            if(app->operation==CLIENT_CHECK || app->operation==CLIENT_IMPORT) {
+            if(app->operation==CLIENT_CHECK || app->operation==CLIENT_IMPORT || app->operation==CLIENT_FIX_PVF) {
                 app->client_status=result->client;
                 app->client_signature=client_sync::signature(app->current,app->services);app->client_labels();
             }
@@ -1817,6 +1827,10 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 auto command=quote(gm);
                 require(CreateProcessW(gm.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,app->resources.c_str(),&startup,&process),"Open independent GM");
                 CloseHandle(process.hThread);CloseHandle(process.hProcess);return 0;
+            }
+            if(id==CLIENT_FIX_PVF && !app->busy && app->market_window && app->client_status.reentry_fix) {
+                app->action(CLIENT_FIX_PVF);
+                return 0;
             }
             if((id==CLIENT_SELECT || id==CLIENT_IMPORT || id==CLIENT_CHECK) && !app->busy) {
                 if(id==CLIENT_CHECK) {app->action(CLIENT_CHECK);return 0;}

@@ -21,7 +21,7 @@ static LRESULT CALLBACK market_proc(HWND w,UINT message,WPARAM wp,LPARAM lp) {
         case WM_CREATE: {
             app->market_window=w;
             auto add=[&](const wchar_t *type,const wchar_t *text,DWORD style,int id,int x,int y,int width,int height) {
-                if(id!=MARKET_SUMMARY && id!=MARKET_STATUS && (id<CLIENT_SELECT || id>CLIENT_KEYS)) y+=100;
+                if(id!=MARKET_SUMMARY && id!=MARKET_STATUS && (id<CLIENT_SELECT || id>CLIENT_PVF_HINT)) y+=100;
                 HWND c=CreateWindowExW(0,type,text,WS_CHILD|WS_VISIBLE|style,app->px(x),app->px(y),app->px(width),app->px(height),w,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),nullptr,nullptr);
                 require(c!=nullptr,"Create market maintenance control"); SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(app->font),TRUE);
                 if(!wcscmp(type,L"BUTTON") && (style&BS_TYPEMASK)==BS_OWNERDRAW) SetWindowSubclass(c,button_proc,1,0);
@@ -39,8 +39,10 @@ static LRESULT CALLBACK market_proc(HWND w,UINT message,WPARAM wp,LPARAM lp) {
             add(L"STATIC",L"",SS_PATHELLIPSIS|SS_NOPREFIX|SS_CENTERIMAGE,CLIENT_PATH,32,84,576,26);
             add(L"BUTTON",L"选择客户端",BS_OWNERDRAW|WS_TABSTOP,CLIENT_SELECT,622,82,108,30);
             add(L"BUTTON",L"重新同步",BS_OWNERDRAW|WS_TABSTOP,CLIENT_IMPORT,742,82,106,30);
-            add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_PVF,32,122,200,26);
-            add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_KEYS,244,122,200,26);
+            add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_PVF,32,122,142,26);
+            add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_KEYS,186,122,128,26);
+            add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_PVF_HINT,326,122,404,26);
+            add(L"BUTTON",L"一键修复",BS_OWNERDRAW|WS_TABSTOP,CLIENT_FIX_PVF,742,120,106,30);
             add(L"STATIC",L"运行设置",SS_CENTERIMAGE,325,32,78,96,22);
             add(L"STATIC",L"等级上限",SS_CENTERIMAGE,LEVEL_LABEL,32,108,76,30);
             HWND level=add(L"COMBOBOX",L"",CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_TABSTOP,LEVEL_CAP,116,108,90,30);
@@ -116,7 +118,7 @@ static LRESULT CALLBACK market_proc(HWND w,UINT message,WPARAM wp,LPARAM lp) {
             SetBkColor(dc,RGB(255,255,255));
             {
                 int id=GetDlgCtrlID(reinterpret_cast<HWND>(lp));
-                int state=id==CLIENT_PVF?app->client_status.pvf:id==CLIENT_KEYS?app->client_status.keys:0;
+                int state=id==CLIENT_PVF?app->client_status.pvf:id==CLIENT_KEYS?app->client_status.keys:id==CLIENT_PVF_HINT?2:0;
                 SetTextColor(dc,state==1?RGB(24,135,86):state==2||state==3?RGB(194,67,58):RGB(92,108,128));
             }
             return reinterpret_cast<LRESULT>(app->surface);
@@ -126,7 +128,7 @@ static LRESULT CALLBACK market_proc(HWND w,UINT message,WPARAM wp,LPARAM lp) {
         case WM_COMMAND: {
             int id=LOWORD(wp);
             if(id==IDCANCEL) { SendMessageW(w,WM_CLOSE,0,0); return 0; }
-            if(id==CLIENT_SELECT || id==CLIENT_IMPORT) {SendMessageW(app->window,WM_COMMAND,wp,lp);return 0;}
+            if(id==CLIENT_SELECT || id==CLIENT_IMPORT || id==CLIENT_FIX_PVF) {SendMessageW(app->window,WM_COMMAND,wp,lp);return 0;}
             if(id==DP2_ENABLE || id==FRIDA_ENABLE || id==ROBOT_ENABLE || id==LEVEL_CAP || id==LEVEL_APPLY) {
                 SendMessageW(app->window,WM_COMMAND,wp,lp);return 0;
             }
