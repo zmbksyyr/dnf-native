@@ -163,17 +163,23 @@ def main():
         market = wait_for(lambda: next(iter(windows(process.pid, "DnfNativeMarketMaintenance")), None), "market maintenance window", 5)
         market_client = w.RECT()
         user.GetClientRect(market, c.byref(market_client))
-        market_controls = [291, 292, 294, 295, 296, 301, 302, 303, 304, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 320, 321, 325, 230, 231, 233, 234, 235, 236]
+        market_controls = [291, 292, 294, 295, 296, 297, 298, 301, 302, 303, 304, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 320, 321, 325, 230, 231, 233, 234, 235, 236]
         for identifier in market_controls:
             child = user.GetDlgItem(market, identifier)
             assert child and user.IsWindowVisible(child), (identifier, "market control missing")
             area = rect(child, market)
             assert 0 <= area.left < area.right <= market_client.right
             assert 0 <= area.top < area.bottom <= market_client.bottom, (identifier, area.top, area.bottom, market_client.bottom)
-        path, select, sync, pvf, keys, settings = [rect(user.GetDlgItem(market,i),market) for i in [294,291,292,295,296,325]]
-        assert path.right < select.left and select.right < sync.left
-        assert path.bottom < pvf.top and pvf.right < keys.left
-        assert pvf.top == keys.top and keys.bottom < settings.top
+        path, select, sync, repair, pvf, keys, hint, settings = [
+            rect(user.GetDlgItem(market, identifier), market)
+            for identifier in [294, 291, 292, 297, 295, 296, 298, 325]
+        ]
+        assert path.right < select.left and select.right < sync.left and sync.right < repair.left
+        assert select.top == sync.top == repair.top and select.bottom == sync.bottom == repair.bottom
+        assert repair.bottom < pvf.top and pvf.right < keys.left and keys.right < hint.left
+        assert pvf.top == keys.top == hint.top and hint.bottom < settings.top
+        repair_label = title(user.GetDlgItem(market, 297))
+        assert repair_label == "修复客户端 PVF" and text_width(repair_label, 120) < repair.right - repair.left
         for row, header in (([310, 311, 312, 313], 320), ([314, 315, 316, 317], 321)):
             areas=[rect(user.GetDlgItem(market, identifier), market) for identifier in row]
             assert len({area.top for area in areas}) == 1

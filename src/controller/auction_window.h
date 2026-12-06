@@ -36,13 +36,13 @@ static LRESULT CALLBACK market_proc(HWND w,UINT message,WPARAM wp,LPARAM lp) {
             if(!app->banner) app->banner=CreateSolidBrush(RGB(247,250,255));
             add(L"STATIC",L"",SS_PATHELLIPSIS|SS_NOPREFIX|SS_CENTERIMAGE,MARKET_SUMMARY,28,18,816,18);
             add(L"STATIC",L"",SS_CENTERIMAGE,MARKET_STATUS,28,38,816,18);
-            add(L"STATIC",L"",SS_PATHELLIPSIS|SS_NOPREFIX|SS_CENTERIMAGE,CLIENT_PATH,32,84,576,26);
-            add(L"BUTTON",L"选择客户端",BS_OWNERDRAW|WS_TABSTOP,CLIENT_SELECT,622,82,108,30);
-            add(L"BUTTON",L"重新同步",BS_OWNERDRAW|WS_TABSTOP,CLIENT_IMPORT,742,82,106,30);
+            add(L"STATIC",L"",SS_PATHELLIPSIS|SS_NOPREFIX|SS_CENTERIMAGE,CLIENT_PATH,32,84,432,26);
+            add(L"BUTTON",L"选择客户端",BS_OWNERDRAW|WS_TABSTOP,CLIENT_SELECT,478,82,108,30);
+            add(L"BUTTON",L"重新同步",BS_OWNERDRAW|WS_TABSTOP,CLIENT_IMPORT,598,82,108,30);
+            add(L"BUTTON",L"修复客户端 PVF",BS_OWNERDRAW|WS_TABSTOP,CLIENT_FIX_PVF,718,82,130,30);
             add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_PVF,32,122,142,26);
             add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_KEYS,186,122,128,26);
             add(L"STATIC",L"",SS_CENTERIMAGE,CLIENT_PVF_HINT,326,122,404,26);
-            add(L"BUTTON",L"一键修复",BS_OWNERDRAW|WS_TABSTOP,CLIENT_FIX_PVF,742,120,106,30);
             add(L"STATIC",L"运行设置",SS_CENTERIMAGE,325,32,78,96,22);
             add(L"STATIC",L"等级上限",SS_CENTERIMAGE,LEVEL_LABEL,32,108,76,30);
             HWND level=add(L"COMBOBOX",L"",CBS_DROPDOWNLIST|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS|WS_TABSTOP,LEVEL_CAP,116,108,90,30);
@@ -79,9 +79,9 @@ static LRESULT CALLBACK market_proc(HWND w,UINT message,WPARAM wp,LPARAM lp) {
             add(L"BUTTON",L"重置拍卖库",BS_OWNERDRAW|WS_TABSTOP,market::Reset,653,396,195,38);
             for(int id:std::initializer_list<int>{325,322,MARKET_INDEX_LABEL,MARKET_DATA_LABEL})
                 SendMessageW(GetDlgItem(w,id),WM_SETFONT,reinterpret_cast<WPARAM>(app->strong_font),TRUE);
+            app->client_status={4,4};app->client_labels();
             app->show_plugins(); app->show_level(); app->show_robot(); app->controls();
             market_summary();
-            app->client_status={4,4};app->client_labels();
             PostMessageW(app->window,WM_COMMAND,CLIENT_CHECK,0);
             app->market_tooltip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX,
                 CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,CW_USEDEFAULT,w,nullptr,GetModuleHandleW(nullptr),nullptr);

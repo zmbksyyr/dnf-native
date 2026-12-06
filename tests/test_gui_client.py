@@ -42,6 +42,7 @@ def main():
  try:
   h=start();m=open_features(h)
   assert '未关联'in title(user.GetDlgItem(m,295))and'未关联'in title(user.GetDlgItem(m,296));checks['optional_without_client']=True
+  assert not user.IsWindowEnabled(user.GetDlgItem(m,297))
   select(m,client)
   assert sha256(game/'Script.pvf')==sha256(client/'Script.pvf')and initial_game!=sha256(game/'Script.pvf')
   assert (game/'privatekey.pem').read_bytes()==(client/'private_key.pem').read_bytes()
@@ -122,7 +123,8 @@ def main():
    assert sha256(client_pvf)==FIXED_SHA256 and sha256(instance_pvf)==FIXED_SHA256
    assert not user.IsWindowEnabled(repair_button) and not title(hint)
    assert title(user.GetDlgItem(m,295))=='● PVF 一致'
-   checks['one_click_repairs_client_and_preserves_original_backup']=True
+   checks['repair_preserves_original_backup_and_disables_button']=True
+   screenshot(m,work/'big5-pvf-repair-disabled.png')
 
    shutil.copy2(backups[0],client_pvf)
    shutil.copy2(backups[0],instance_pvf)
@@ -130,6 +132,7 @@ def main():
    repair('客户端 PVF 修复完成')
    assert sha256(client_pvf)==FIXED_SHA256 and sha256(instance_pvf)==ORIGINAL_SHA256
    assert title(user.GetDlgItem(m,295))=='● PVF 不一致'
+   assert not user.IsWindowEnabled(repair_button)
    previous=log_text(h)
    click(m,292)
    wait_for(lambda:'客户端同步完成' in log_text(h)[len(previous):] and title(user.GetDlgItem(m,295))=='● PVF 一致','import repaired PVF',120)
