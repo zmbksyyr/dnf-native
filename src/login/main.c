@@ -395,9 +395,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             /* ---- group 2: game account ---- */
             make_group(hwnd, L"游戏账号", LEFT, 234, GROUP_W, 82);
             make_label(hwnd, L"游戏账号:", LBL_X, 257, LBL_W, 18);
-            g_player   = make_edit(hwnd, IDC_PLAYER,    ED_X, 254, ED_W, 22, L"test");
+            g_player   = make_edit(hwnd, IDC_PLAYER,    ED_X, 254, ED_W, 22, L"");
             make_label(hwnd, L"游戏密码:", LBL_X, 285, LBL_W, 18);
-            g_playerPw = make_edit(hwnd, IDC_PLAYER_PW, ED_X, 282, ED_W, 22, L"123456");
+            g_playerPw = make_edit(hwnd, IDC_PLAYER_PW, ED_X, 282, ED_W, 22, L"");
 
             g_msg = CreateWindowExW(0, L"STATIC", L"",
                                     WS_CHILD | WS_VISIBLE | SS_CENTER, LEFT, 324, GROUP_W, 22,

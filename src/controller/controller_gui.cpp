@@ -1899,7 +1899,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 std::wstring login = app->current + L"\\login.private.cnf";
                 if (!app->current.empty() && present(login)) {
                     text += L"\n\n登录器连接参数（仅在此显示，不写入日志）：\n" + decode(read_file(login));
-                    text += L"\n新实例默认游戏账号：test / 123456。\n旧实例以以上连接参数及自己的账号为准。\n按 Ctrl+C 可复制此窗口内容。";
+                    text += L"\n新实例请在登录器注册游戏账号。\n旧实例以以上连接参数及自己的账号为准。\n按 Ctrl+C 可复制此窗口内容。";
                 }
                 MessageBoxW(window,text.c_str(),L"数据库与维护详情",MB_OK|MB_ICONINFORMATION);return 0;
             }

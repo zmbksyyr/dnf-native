@@ -197,16 +197,6 @@ static void create_game_instance(HWND window, const std::wstring &exe, const std
     write_private(sql_path, query); checked_sql_file(exe, instance, sql_path);
     require(DeleteFileW(sql_path.c_str()), "Remove completed private account SQL");
     write_private(instance + L"\\login.private.cnf", "[client]\nprotocol=TCP\nhost=127.0.0.1\nport=3306\nuser=game\npassword=uu5!^%jg\n");
-    // Public demo defaults explicitly requested by the user. This runs only
-    // during fresh instance initialization; existing player accounts are not
-    // silently changed when opening an instance.
-    ToolResult demo = sql(exe, instance,
-        L"INSERT INTO d_taiwan.accounts(accountname,password) VALUES('test',MD5('123456'));"
-        L"SET @demo_uid=LAST_INSERT_ID();"
-        L"INSERT INTO d_taiwan.member_info(m_id,user_id) VALUES(@demo_uid,@demo_uid);"
-        L"INSERT INTO d_taiwan.member_white_account(m_id) VALUES(@demo_uid);"
-        L"INSERT INTO taiwan_login.member_login(m_id) VALUES(@demo_uid);");
-    if (demo.code) throw std::runtime_error("Create default test login account failed; inspect private setup log");
     monthly_prepare(exe,instance,true);
     for (const wchar_t *name : {L"dbmw_guild\\cfg\\dbmw_gld_siroco.cfg",L"dbmw_mnt\\cfg\\dbmw_mnt_siroco.cfg",L"dbmw_stat\\cfg\\dbmw_stat_siroco.cfg",
                                L"game\\cfg\\siroco11.cfg",L"auction\\cfg\\auction_siroco.cfg",L"point\\cfg\\point_siroco.cfg"}) {

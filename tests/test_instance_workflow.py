@@ -144,7 +144,7 @@ def main():
         tool = resources / "mysql-control.exe"
         assert (first / "login.private.cnf").is_file()
         result = subprocess.run([str(tool), "mysql", str(first), "--defaults-file=login.private.cnf", "--batch", "--skip-column-names",
-                                 "--execute=SELECT CURRENT_USER(); SELECT COUNT(*) FROM d_taiwan.accounts; SELECT COUNT(*) FROM d_taiwan.member_info; SELECT COUNT(*) FROM d_taiwan.member_white_account; SELECT COUNT(*) FROM taiwan_login.member_login;"],
+                                 "--execute=SELECT CURRENT_USER(); SELECT COUNT(*) FROM d_taiwan.accounts; SELECT COUNT(*) FROM d_taiwan.member_info; SELECT COUNT(*) FROM d_taiwan.member_white_account; SELECT COUNT(*) FROM taiwan_login.member_login; SELECT COUNT(*) FROM taiwan_cain.charac_info;"],
                                 capture_output=True, timeout=30)
         assert result.returncode == 0 and result.stdout.splitlines()[0] == b"game@%", "Launcher game account cannot authenticate/read login tables"
         checks["game_launcher_account_unlocked_and_login_tables_readable"] = True
@@ -153,11 +153,8 @@ def main():
         login.read(first / "login.private.cnf", encoding="utf-8-sig")
         assert {key: login["client"][key] for key in ("host", "port", "user", "password")} == {
             "host": "127.0.0.1", "port": "3306", "user": "game", "password": "uu5!^%jg"}
-        result = subprocess.run([str(tool), "mysql", str(first), "--defaults-file=login.private.cnf", "--batch", "--skip-column-names",
-            "--execute=SELECT COUNT(*) FROM d_taiwan.accounts a JOIN d_taiwan.member_info i ON i.m_id=a.UID JOIN d_taiwan.member_white_account w ON w.m_id=a.UID JOIN taiwan_login.member_login l ON l.m_id=a.UID WHERE a.accountname='test' AND a.password=MD5('123456');"],
-            capture_output=True, timeout=30)
-        assert result.returncode == 0 and result.stdout.strip() == b"1"
-        checks["requested_default_connection_and_test_account_four_tables"] = True
+        assert result.stdout.splitlines()[1:] == [b"0"] * 5, "Fresh instance contains game accounts or characters"
+        checks["fresh_instance_has_no_game_accounts_or_characters"] = True
         result = subprocess.run([str(tool), "mysql", str(first), "--defaults-file=client.private.cnf", "--batch", "--skip-column-names",
                                  "--execute=CREATE DATABASE instance_probe; CREATE TABLE instance_probe.saved(id INT PRIMARY KEY); INSERT INTO instance_probe.saved VALUES(73);"],
                                 capture_output=True, timeout=30)

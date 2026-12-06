@@ -119,7 +119,7 @@ def main():
     process, window = open_launcher()
     try:
         for identifier, expected in {1001: "127.0.0.1", 1002: "3306", 1003: "game",
-                                      1004: "uu5!^%jg", 1005: "test", 1006: "123456"}.items():
+                                      1004: "uu5!^%jg", 1005: "", 1006: ""}.items():
             assert title(user.GetDlgItem(window, identifier)) == expected
         assert user.SendMessageW(user.GetDlgItem(window, 1004), 0xD2, 0, 0) == 0
         assert user.SendMessageW(user.GetDlgItem(window, 1006), 0xD2, 0, 0) == 0
