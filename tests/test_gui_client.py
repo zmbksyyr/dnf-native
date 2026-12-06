@@ -13,7 +13,13 @@ def main():
  repo=Path(__file__).resolve().parents[1];gui=args.gui.resolve(strict=True);source=args.source_instance.resolve(strict=True);original=args.client.resolve(strict=True)
  work=BUILD/'probes'/datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')/'gui-client';work.mkdir(parents=True)
  instance=work/'instance';game=instance/'home/neople/game';game.mkdir(parents=True)
- shutil.copy2(source/'services.ini',instance/'services.ini');shutil.copy2(source/'home/neople/game/Script.pvf',game/'Script.pvf')
+ manifest=configparser.RawConfigParser()
+ manifest.read(source/'services.ini',encoding='utf-16')
+ manifest.remove_section('client')
+ with (instance/'services.ini').open('w',encoding='utf-16') as f:manifest.write(f)
+ # The first selection must replace a distinct file even when the supplied
+ # source instance already uses the same PVF as the client.
+ (game/'Script.pvf').write_bytes(b'previous instance PVF')
  for name in('privatekey.pem','publickey.pem'):shutil.copy2(source/'home/neople/game'/name,game/name)
  client=work/'client';client.mkdir();shutil.copy2(original/'Script.pvf',client/'Script.pvf')
  for name in('private_key.pem','publickey.pem'):shutil.copy2(original/name,client/name)

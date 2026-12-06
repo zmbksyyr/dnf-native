@@ -733,7 +733,7 @@ struct App {
         EnableWindow(GetDlgItem(window, MARKET_OPEN), game && !pending);
         if(market_window) {
             EnableWindow(market_window,TRUE);
-            EnableWindow(GetDlgItem(market_window,CLIENT_SELECT),!active && !pending);
+            EnableWindow(GetDlgItem(market_window,CLIENT_SELECT),!pending);
             EnableWindow(GetDlgItem(market_window,CLIENT_IMPORT),!active && !pending && !client_sync::selected(current).empty());
             EnableWindow(GetDlgItem(market_window,CLIENT_FIX_PVF),!pending && client_status.reentry_fix);
             bool frida=setting(current+L"\\services.ini",L"plugins",L"mode")==L"frida";
@@ -1834,10 +1834,22 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
             }
             if((id==CLIENT_SELECT || id==CLIENT_IMPORT || id==CLIENT_CHECK) && !app->busy) {
                 if(id==CLIENT_CHECK) {app->action(CLIENT_CHECK);return 0;}
-                if(app->services_running()) {app->notice(L"请先停止服务，再同步客户端 PVF 和密钥。");return 0;}
+                if(app->instance_pending()) return 0;
                 auto client=client_sync::selected(app->current);
                 if(id==CLIENT_SELECT) client=choose_folder(app->market_window,L"选择客户端根目录（包含 Script.pvf）",client);
-                if(!client.empty()) {app->client_status={4,4};app->client_labels();app->action(CLIENT_IMPORT,client);}
+                if(client.empty()) return 0;
+                bool online=app->services_running();
+                if(online) {
+                    if(id==CLIENT_IMPORT) {app->notice(L"请先停止服务，再同步客户端 PVF 和密钥。");return 0;}
+                    auto attributes=GetFileAttributesW((client+L"\\Script.pvf").c_str());
+                    if(attributes==INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                        app->notice(L"请选择包含 Script.pvf 的客户端目录。");return 0;
+                    }
+                    require(WritePrivateProfileStringW(L"client",L"directory",client.c_str(),(app->current+L"\\services.ini").c_str()),"Save client directory");
+                    app->notice(L"已关联客户端目录。停服后可重新同步 PVF 和密钥。");
+                }
+                app->client_status={4,4};app->client_labels();
+                app->action(online?CLIENT_CHECK:CLIENT_IMPORT,client);
                 return 0;
             }
             if (id==LOG_FILTER && HIWORD(wparam)==EN_CHANGE) {app->refresh_log(true);return 0;}

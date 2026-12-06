@@ -195,8 +195,7 @@ GM 随正式包放在 `resources/DNF_GM.exe`，独立打开使用，不作为服
 游戏 ELF、密钥与 PVF 位于完整的 `home/neople/game/` 路径，不再被分散到架构目录。宿主 EXE 仍区分 x86/x64；32 位与 64 位 Linux 库分别放在 `lib/` 与 `lib64/`。旧实例继续按自己的 `services.ini` 读取，本次不会自动移动或覆盖既有实例。更换 ELF 时仍须同步核对清单哈希。
 
 新实例初始化时即准备 game 的默认配对密钥，不必先启用 Robot。
-“功能”窗口可选“选择客户端”：全部服务停止后选择包含 `Script.pvf` 的客户端根目录，
-自动导入当前实例的 PVF 和配对密钥，并记住该实例的客户端目录。
+在“功能”窗口选择包含 `Script.pvf` 的客户端根目录。服务运行时可以更换关联目录并核对文件。停服后点击“重新同步”即可导入。停服时选择目录会自动同步 PVF 和配对密钥。
 优先读取客户端 `private_key.pem`（也识别 `privatekey.pem`），缺失时使用内置默认密钥；
 客户端缺失的文件直接补为 `private_key.pem`、`publickey.pem`，服务端使用 `privatekey.pem`、`publickey.pem`。
 已有公私钥冲突时保留文件并报错；替换前备份到实例 `.mysql/client-sync-*`，提交失败恢复旧文件。

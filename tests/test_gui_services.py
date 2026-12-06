@@ -91,6 +91,26 @@ def main():
             not user.IsWindowEnabled(user.GetDlgItem(window, 101)))
         if not checks["direct_stop_disabled_and_both_maintenance_actions_enabled_while_services_run"]:
             raise RuntimeError("GUI did not expose the coordinated backup action while services were active")
+        client = probe / "online-client"
+        client.mkdir()
+        (client / "Script.pvf").write_bytes(b"directory-selection-fixture")
+        game_dir = instance / "home/neople/game"
+        assets = [game_dir / name for name in ("Script.pvf", "privatekey.pem", "publickey.pem")]
+        before_assets = [sha256(path) for path in assets]
+        click(window, 300)
+        features = wait_for(lambda: next(iter(windows(process.pid, "DnfNativeMarketMaintenance")), None), "features")
+        wait_for(lambda: user.IsWindowEnabled(features) and "检查中" not in title(user.GetDlgItem(features, 295)), "client inspection")
+        assert user.IsWindowEnabled(user.GetDlgItem(features, 291))
+        click(features, 291)
+        select_folder(process, client)
+        wait_for(lambda: title(user.GetDlgItem(features, 294)) == str(client) and
+                 title(user.GetDlgItem(features, 295)) == "● PVF 不一致", "selected running client")
+        assert not user.IsWindowEnabled(user.GetDlgItem(features, 292))
+        assert [sha256(path) for path in assets] == before_assets
+        assert {p.name for p in client.iterdir()} == {"Script.pvf"}
+        user.PostMessageW(features, 0x10, 0, 0)
+        wait_for(lambda: not user.IsWindow(features), "close features")
+        checks["select_client_while_services_run_without_import"] = True
         time.sleep(25)  # Original auction/point need their own startup work.
         checks["channel_protocol"] = channel(7001)
         checks["relay_and_real_monitor_rejection"] = relay(True)
