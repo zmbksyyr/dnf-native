@@ -155,25 +155,25 @@ def check_ready(name: str, group: str, options: dict[str, str]) -> str | None:
     """Return a skip reason, or None when the test can run."""
     missing = [f"--{key}" for key in REQUIRED.get(name, []) if key not in options]
     if missing:
-        return "缺少必填参数 " + " ".join(missing)
+        return "missing required " + " ".join(missing)
     build, _ = _build_paths()
     host = build / "x86_64" / "dnf-host.exe"
     if group in ("build", "host", "gui", "package") and not host.is_file():
         return (
-            "缺少构建产物；先运行 python -B tools/bootstrap.py && "
+            "missing build; run: python -B tools/bootstrap.py && "
             "python -B tools/build_all.py"
         )
     if group == "gui":
         if "gui" not in options:
-            return "缺少 --gui <打包后的 exe>"
+            return "missing --gui <packaged exe>"
         if not Path(options["gui"]).is_file():
-            return f"--gui 指向的文件不存在：{options['gui']}"
+            return f"--gui does not exist: {options['gui']}"
         if "instance" not in options:
-            return "缺少 --instance <已停止的测试实例目录>"
+            return "missing --instance <stopped instance dir>"
     if group == "package" and "package" not in options:
-        return "缺少 --package <发布包目录>"
+        return "missing --package <package dir>"
     if group == "db":
-        return "需要真实数据库/客户端，按 docs/README 手动执行"
+        return "needs a real database/client; run manually per docs/README"
     return None
 
 
@@ -184,28 +184,28 @@ def selftest() -> int:
     missing = sorted(on_disk - set(TESTS))
     extra = sorted(set(TESTS) - on_disk)
     if missing:
-        problems.append(f"清单缺少用例：{missing}")
+        problems.append(f"manifest is missing tests: {missing}")
     if extra:
-        problems.append(f"清单含不存在的用例：{extra}")
+        problems.append(f"manifest lists unknown tests: {extra}")
     for name, (group, _) in TESTS.items():
         if group not in GROUPS:
-            problems.append(f"{name}: 未知分组 {group}")
+            problems.append(f"{name}: unknown group {group}")
     argv = build_argv("test_gui_gameplay.py", {"gui": "g.exe", "instance": "i"})
     if argv[-4:] != ["--gui", "g.exe", "--instance", "i"]:
-        problems.append(f"参数转发异常：{argv}")
+        problems.append(f"argv forwarding is wrong: {argv}")
     for name, keys in REQUIRED.items():
         if name not in TESTS:
-            problems.append(f"REQUIRED 含未登记用例：{name}")
+            problems.append(f"REQUIRED lists an unknown test: {name}")
             continue
         for key in keys:
             if key not in TESTS[name][1]:
-                problems.append(f"{name}: 必填参数 --{key} 不在可接受列表")
+                problems.append(f"{name}: required --{key} is not an accepted option")
     argv = build_argv("test_vm.py", {"gui": "g.exe"})
     if len(argv) != 3:
-        problems.append(f"不应转发未声明的参数：{argv}")
+        problems.append(f"forwarded an undeclared option: {argv}")
     for name in TESTS:
         if not (TESTS_DIR / name).is_file():
-            problems.append(f"缺少文件 {name}")
+            problems.append(f"missing file {name}")
     for message in problems:
         print(f"error: {message}")
     print(f"test runner selftest: {len(TESTS)} scripts, {len(problems)} problems")
@@ -214,17 +214,17 @@ def selftest() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--list", action="store_true", help="列出用例与分组")
-    parser.add_argument("--selftest", action="store_true", help="只做清单自检")
+    parser.add_argument("--list", action="store_true", help="list tests and groups")
+    parser.add_argument("--selftest", action="store_true", help="check the manifest only")
     parser.add_argument("--group", choices=GROUPS + ("all",), default="build")
-    parser.add_argument("--run-db", action="store_true", help="--group all 时也跑 db 组")
+    parser.add_argument("--run-db", action="store_true", help="include the db group for --group all")
     parser.add_argument("--arg", action="append", default=[], metavar="NAME=VALUE",
-                        help="转发给用例的参数，如 --arg gui=../x/package/DNF-Native.exe")
+                        help="forward an option, e.g. --arg gui=../x/package/DNF-Native.exe")
     args = parser.parse_args()
     options: dict[str, str] = {}
     for item in args.arg:
         if "=" not in item:
-            parser.error(f"--arg 需要 NAME=VALUE：{item}")
+            parser.error(f"--arg expects NAME=VALUE: {item}")
         key, value = item.split("=", 1)
         options[key] = value
 
@@ -235,11 +235,10 @@ def main() -> int:
         for name, (group, opts) in sorted(TESTS.items(), key=lambda item: (item[1][0], item[0])):
             extra = f"  [{' '.join('--' + o for o in opts)}]" if opts else ""
             print(f"{name:<{width}}  {group:<8}{extra}")
-        print(f"\n{len(TESTS)} 个脚本；分组：build {sum(g == 'build' for g, _ in TESTS.values())}，"
-              f"host {sum(g == 'host' for g, _ in TESTS.values())}，"
-              f"gui {sum(g == 'gui' for g, _ in TESTS.values())}，"
-              f"package {sum(g == 'package' for g, _ in TESTS.values())}，"
-              f"db {sum(g == 'db' for g, _ in TESTS.values())}")
+        groups = ", ".join(
+            f"{group} {sum(g == group for g, _ in TESTS.values())}" for group in GROUPS
+        )
+        print(f"\n{len(TESTS)} scripts; groups: {groups}")
         return 0
 
     selected = select(args.group, args.run_db)
@@ -266,7 +265,7 @@ def main() -> int:
         print(f"SKIP {name}: {reason}")
     print(f"summary: {len(passed)} passed, {len(failed)} failed, {len(skipped)} skipped")
     if skipped:
-        print("提示：SKIP 表示前置不满足，不代表用例通过。")
+        print("note: SKIP means prerequisites are missing; it does not mean the test passed.")
     return 1 if failed else 0
 
 
