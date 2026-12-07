@@ -1,5 +1,28 @@
 # 第三方来源与许可声明
 
+## 目录
+
+- [原始许可材料](#原始许可材料)
+- [LICENSES/miniz.txt](#licensesminiztxt)
+- [LICENSES/Zycore.txt](#licenseszycoretxt)
+- [LICENSES/Zydis.txt](#licenseszydistxt)
+- [linux/glibc-2.17/COPYING](#linuxglibc-217copying)
+- [linux/glibc-2.17/COPYING.LIB](#linuxglibc-217copyinglib)
+- [linux/glibc-2.17/LICENSES](#linuxglibc-217licenses)
+- [linux/glibc-2.17/README](#linuxglibc-217readme)
+- [linux/libgcc-4.8.5/COPYING](#linuxlibgcc-485copying)
+- [linux/libgcc-4.8.5/COPYING.LIB](#linuxlibgcc-485copyinglib)
+- [linux/libgcc-4.8.5/COPYING.RUNTIME](#linuxlibgcc-485copyingruntime)
+- [linux/libgcc-4.8.5/COPYING3](#linuxlibgcc-485copying3)
+- [linux/libgcc-4.8.5/COPYING3.LIB](#linuxlibgcc-485copying3lib)
+- [linux/zlib-1.2.7/README](#linuxzlib-127readme)
+- [用户提供的简单登录器](#用户提供的简单登录器)
+- [用户提供的等级补丁](#用户提供的等级补丁)
+- [双拍卖功能的参考与独立实现](#双拍卖功能的参考与独立实现)
+- [GM 在线桥接](#gm-在线桥接)
+- [随包提供的独立 GM](#随包提供的独立-gm)
+
+
 本文集中保存项目所用第三方的来源、版本及原始声明；仓库不再设置独立许可证目录。源码位于 `src/third_party/miniz/`，Linux 用户库和官方 MySQL 程序随 `resources/` 基底保存。`mysql.zip` 内 Oracle、Microsoft 原始许可材料保持随上游程序分发。
 
 | 组件 | 版本与来源 | 用途 |
