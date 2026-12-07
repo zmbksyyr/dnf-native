@@ -2,7 +2,7 @@
 
 Robot 是独立的可选 Windows 模块。Native GUI 只负责开关、实例生命周期、密钥准备、服务列表、日志和资源统计，不复制 Robot 的拍卖、机器人或数据库业务。
 
-源码位于 `D:\cache\dnf-runtime\dnf-robot`，Native 构建使用 `python -B tools/build_robot.py`，输出在仓库外 `../x/dnf-native-output/robot/robot.exe`；正式包放在 `resources/robot.exe`。
+`python -B tools/build_robot.py` 默认从同级 `dnf-robot` 构建，支持 `--source` 指定源码。产物为 `../x/dnf-native-output/robot/robot.exe`，随包放在 `resources/robot.exe`。
 
 ## GUI 接口
 
@@ -16,19 +16,11 @@ Native 每次启动 Robot 前生成 `robot/conf/host-profile.json`。它只描�
 
 Robot Windows 平台层通过 PID 标记、host 路径、原始 ELF 映射头和 profile 哈希核对身份；停止使用命名事件并等待原始服务退出，启动使用 profile 的完整参数。Robot 重启市场服务后，Native 根据 PID 标记和 Job Object 重新接回句柄，所以 GUI 的单服务控制和总数统计仍然有效。
 
-Windows 市场兼容使用原始拍卖 ELF 的已核对地址和旧字节：平均价格 refine 保留原算法上限 7，搜索 refine 为 31，等级为 127；Linux 继续使用原有 127 补丁表。索引同步会把 PVF 导出的 UTF-8 名称转换为原版可接受的基础 Big5，无法表示的字符安全回退为带物品 ID 的 ASCII 名称，已有服务索引原字节保持不变。
-
-组队和邮箱补丁由 Robot Windows 平台层暂停已核对 game 的线程、核验旧字节、写入并回读，再恢复线程；端口 PID 必须与 profile 身份相符。Windows Web 的 Robot 重启在同一 PID 内重建运行资源，保留 GUI 的进程、停止事件和 Job 句柄。`/root/run`、`/root/stop` 按钮在 Windows 置灰，直接调用同样明确拒绝；game 上限从实际 profile 配置读取，修改后需重启 game。
-
-Windows 资源统计读取实际进程 CPU 时间及工作集，CPU 按单核百分比报告；Linux 保留原有统计实现。连接读缓冲复用，断开时清理会话库存、摊位、组队和城镇缓存，保留重连所需令牌与密钥。手动批量上线沿用现有登录速率，批量登出最多 16 个 actor 并行；退出时取消未完成的上线确认，取消项明确报告失败。分解摊先等待完整登录，再单独计时机器确认窗口。
-
-manager 关闭会中断同 UID 重登、离线清理、选角存档和分解摊确认等待。离线清理以取消错误终止，禁止后续数据库准备或恢复写入；正常运行的存档安全边界不因自动行为停止而跳过。相关批量和取消语义是公共业务修复，Linux 也会使用，不能表述为 Linux 业务完全没有变化。
-
-摆摊准备和到期收摊共用 Robot 已有的并发名额，恢复到角色实际进城后才释放；名额不足的收摊留待下一轮重试，现有摊位继续在线。此调度在 Robot 内部完成，GUI 没有增加业务干预。
+Robot 平台层负责市场兼容、索引编码、资源统计与业务作业。Windows 用已核对的宿主身份控制服务，Web 内重启 Robot 保留进程与停止事件。依赖 Linux `/root/run`、`/root/stop` 的入口在 Windows 禁用。批量上线、退出与摊位的调度见[Robot 文档](https://github.com/zmbksyyr/dnf-robot/blob/main/doc/windows.md)。
 
 ## 独立运行与 Linux 边界
 
-Robot 仍可在 Linux 独立运行，原有 `/proc`、shell、进程和内存路径保留；宿主 profile 只在实例首次初始化时生成。Windows 版本禁止把 Linux `/proc` 假装成可用能力，缺少完整 profile 或目标身份不匹配时明确失败并记录日志。Web/API、数据库、PVF、密钥和机器人业务均由 Robot 自己处理，Native 不增加业务代理层。
+Linux 可独立运行，使用原有进程和文件接口。Windows 缺少完整 profile 或目标身份不匹配时记录错误并停止操作。两端的 Web/API、数据库及机器人业务由 Robot 维护。
 
 ## 构建和验证
 

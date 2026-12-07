@@ -1,9 +1,6 @@
 # 治理基线（W0）
 
-- 日期：2026-12-07（首次记录）／2026-12-07（工具链就绪后复查）
-- 分支：`governance/cleanup`
-- 环境：Windows 10 x64 19044 · Python 3.14.6 · LLVM-MinGW 20261104（MSVCRT）· Go 1.26.4
-- 记录人：治理执行（提交身份沿用仓库既有 `Codex <codex@openai.com>`）
+2026-12-07 · `governance/cleanup` · Windows 10 x64 19044 · Python 3.14.6 · LLVM-MinGW 20261104（MSVCRT）· Go 1.26.4
 
 ## 检查结果
 
@@ -22,10 +19,4 @@
 | gui 组测试 | `python -B tools/test_all.py --group gui --arg gui=<exe> --arg instance=<实例>` | 未运行 | 需要可交互桌面与已初始化的停服实例 |
 | package/db 组 | 见 `tools/test_all.py --list` | 未运行 | db 组需要真实数据库/客户端 |
 
-## 结论
-
-构建链在本机已完整可用，build/host 两组共 36 个用例通过，是可用的回归网。
-**GUI 组与 db 组仍无覆盖**：涉及真实窗口、实例生命周期或数据库，属于方案定义的高风险区，
-相关改动必须先补最小测试，或在提交信息中写明验证方式与未覆盖范围。
-
-`tools/test_all.py` 是统一入口：前置不满足时输出 SKIP 与原因，SKIP 不代表通过。
+该轮 build/host 合计 36 项通过。改动涉及 GUI 或数据库时补专项验证，并报告跳过原因和未覆盖范围。

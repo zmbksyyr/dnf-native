@@ -1,29 +1,6 @@
 # 第三方来源与许可声明
 
-## 目录
-
-- [原始许可材料](#原始许可材料)
-- [LICENSES/miniz.txt](#licensesminiztxt)
-- [LICENSES/Zycore.txt](#licenseszycoretxt)
-- [LICENSES/Zydis.txt](#licenseszydistxt)
-- [linux/glibc-2.17/COPYING](#linuxglibc-217copying)
-- [linux/glibc-2.17/COPYING.LIB](#linuxglibc-217copyinglib)
-- [linux/glibc-2.17/LICENSES](#linuxglibc-217licenses)
-- [linux/glibc-2.17/README](#linuxglibc-217readme)
-- [linux/libgcc-4.8.5/COPYING](#linuxlibgcc-485copying)
-- [linux/libgcc-4.8.5/COPYING.LIB](#linuxlibgcc-485copyinglib)
-- [linux/libgcc-4.8.5/COPYING.RUNTIME](#linuxlibgcc-485copyingruntime)
-- [linux/libgcc-4.8.5/COPYING3](#linuxlibgcc-485copying3)
-- [linux/libgcc-4.8.5/COPYING3.LIB](#linuxlibgcc-485copying3lib)
-- [linux/zlib-1.2.7/README](#linuxzlib-127readme)
-- [用户提供的简单登录器](#用户提供的简单登录器)
-- [用户提供的等级补丁](#用户提供的等级补丁)
-- [双拍卖功能的参考与独立实现](#双拍卖功能的参考与独立实现)
-- [GM 在线桥接](#gm-在线桥接)
-- [随包提供的独立 GM](#随包提供的独立-gm)
-
-
-本文集中保存项目所用第三方的来源、版本及原始声明；仓库不再设置独立许可证目录。源码位于 `src/third_party/miniz/`，Linux 用户库和官方 MySQL 程序随 `resources/` 基底保存。`mysql.zip` 内 Oracle、Microsoft 原始许可材料保持随上游程序分发。
+下表列出组件版本、来源与用途。上游声明及哈希见[原始许可材料](#原始许可材料)。`mysql.zip` 随附 Oracle、Microsoft 许可文件。
 
 | 组件 | 版本与来源 | 用途 |
 | --- | --- | --- |
@@ -3496,36 +3473,11 @@ the FAQ for more information on the distribution of modified source versions.
 
 用户指定的 `dnf-robot-main/dnf-robot/` 仅用于只读理解内存设置、PVF 元数据、双索引发布、金币特殊条目和 DP2 搜索保护。查阅文件的相对路径、SHA-256、范围及实现差异见[来源清单](evidence/auction-sources.json)，原调研收据保留在本机 `../x/dnf-native-output/P29-20261116T141737Z-auction-controls-study/`。未运行参考程序，未复制 Go 代码、补丁表、生成器、现成 iteminfo 或参考脚本；没有把其构建产物纳入交付链。
 
-本项目依据固定原版 auction／point 的指令与原函数行为、当前 PVF 的格式和实际数据，独立实现搜索范围、均价分组、索引生成、数据库迁移与 Win32 维护窗口。原 ELF 比较和搜索／均价实验在 `../x/dnf-native-output/P30-20261116T143145Z-auction-refine-pvf-research/`；实际实现及验证范围见[架构](architecture.md#双拍卖维护)和[验证记录](validation.md)。两个原 ELF 仍属于固定 `native.zip` 资产，不因内存适配变成本项目重建的服务。
-
-与参考行为的主要差异是：同时核对两个市场；范围来自当前 PVF，不固定改成 127，不压低 PVF 的锻造或等级；均价扩展保留原算法、真实锻造值和数据库维度；UTF-8 索引不以编号假名替代中文名；缺乏分类依据的定义明确列出；更新前检查存量订单及均价，不把重建索引与清库捆绑。DP2 搜索保护只替换可识别的原脚本片段，周边内容及凭据保留，SQL 失败或无有效记录时保留原包字节。此参考记录不授予该工程未说明的再分发许可。
-
-P32 的 UTF-8 拆分修复依据固定 auction／point 的 `NextToken` 反汇编、真实请求和实际读入结果独立实现；金币门槛接口依据固定 game 的原比较指令、原 DP2/DPX 的可复核接口行为及独立副本实验实现。未从 `dnf-robot-main`、`rednf` 或 `win-port` 搬运相应代码、补丁表或产物。原 ELF 与 DP2/DPX 仍沿用固定 ZIP 的既有来源和分发边界；本轮不修改这些输入资产。
+双市场实现依据原版服务行为与当前 PVF 独立完成。索引保留物品中文名称并报告缺失分类，维护前核对两个市场的订单和均价。比对范围和原始依据见[来源与差异记录](https://github.com/zmbksyyr/dnf-native/blob/507979f00faa79c2db988bd6058a0cbe1f9314ed/docs/third-party.md?plain=1#L3495)。
 
 ## GM 在线桥接
 
-桥接源码现由独立 GM 项目的 `src/gm_bridge.lua` 管理，Native 不再内置或自动安装。
-该模块原在本项目开发，依据固定基底中原 game 的动态符号及已有 DP2/LuaSQL/luv
-接口独立实现；通过符号名解析原函数，没有搬运逆向源码、补丁表或参考工程脚本。
-MySQL 队列与状态回执为独立实现，Linux 与 Windows 兼容宿主使用同一 helper。
-原接口的保存排队语义、两端真实存档和失败行为的验证见[验证记录](validation.md#gm-在线保存与真实界面2026-11-18)。
-在线点券刷新同样依据原 ELF 的 `GlobalData::s_pIPGHelper`、`CIPGHelper::IPGQuery`、
-`CUser::GetCera/GetCeraPoint/SendCashData` 符号及原余额请求的调用关系独立实现。
-未搬运参考兼容层或逆向源码实现；原函数反汇编、双平台缓存读回与实际通知正文的证据位于
-`../x/dnf-gm-output/evidence/online-cera/`，测试诊断不进入发布包。
-装备栏和装备等级同样依据原 ELF 的 `CUserCharacInfo` getter/setter、脏标记、
-`CUser::SendNotiPacket/SendMaxEquipLevel/_SaveCharacData` 符号及实际调用关系独立实现。
-原接口反汇编与两端通知、存档对照位于 `../x/dnf-gm-output/evidence/online-equipment/`；
-没有搬运参考源码、字节表或补丁，没有修改原版输入文件。
-负重字段依据同一原 ELF 的 `_getCharacInfo`、`setCharacInfoDetail` 与
-`getCurCharacAddInfoR/W` 的装载和访问路径独立确定，未采用参考结构体或字节表。
-实现只通过原可写访问器修改一个 packed 32 位字段，调用原通知与存档，未修改原指令。
-字段推导、定点反汇编与验证收据位于 `../x/dnf-gm-output/evidence/online-weight/`。
-角色等级依据同一原 ELF 的 `CUser::SetCharacLevel/_onLevelUp`、经验曲线、
-SP/TP 计算、通知和保存路径独立实现；未调用有 GM 身份和固定上限检查的调试入口，
-也未补丁跳过其检查。使用已核对的底层原接口组合实现 GM 操作；不直接写等级内存，
-不复制参考逆向源码。定点反汇编与实验记录位于 `../x/dnf-gm-output/evidence/online-level/`。
-原 ELF、DP2、LuaSQL 和 luv 继续沿用固定 ZIP 的既有来源与分发边界，未修改输入资产。
+桥接由独立 GM 仓库维护。其队列、回执及角色存档确认依据固定原 ELF 符号与 DP2/LuaSQL/luv 接口实现，Linux 和 Windows 共用同一模块。GM 的点券、装备、负重及等级操作各有独立验证收据。[双端验证](validation.md#gm-在线保存与真实界面2026-11-18) · [分项来源与证据路径](https://github.com/zmbksyyr/dnf-native/blob/507979f00faa79c2db988bd6058a0cbe1f9314ed/docs/third-party.md?plain=1#L3507)
 
 ## 随包提供的独立 GM
 

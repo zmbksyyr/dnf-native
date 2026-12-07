@@ -1,8 +1,6 @@
 # Native 实验知识与排查入口
 
-整理日期：2026-11-20。本文将仓库外 `x` 中的实验转为可复用结论；按问题查阅，不按调试轮次阅读。
-当前实现以源码为准，详细原始过程见 [验证记录](validation.md)，接口说明见 [架构](architecture.md)。
-下文证据路径相对于工作区 `x/`；原始日志、数据库、抓包、探针和工具链不纳入仓库。
+复核既有问题时，先匹配 ELF、PVF、系统和复现条件，再运行对应的最小回归。证据路径相对于工作区 `x/`。[当前实现](architecture.md) · [历史验证](validation.md)
 
 ## 基线与结论的有效范围
 
@@ -16,9 +14,7 @@
 | 工具及依赖 | LLVM-MinGW 20261104 MSVCRT、原 glibc 2.17、MySQL 5.7.44 |
 | 历史 Linux 对照 | 同机 Ubuntu 22.04.5／WSL2 Linux 5.10.16.3；仅为当时独立比较环境 |
 
-Robot 后续战斗研究使用另一份 PVF 和指定客户端，身份记录在 Robot 的 `docs/combat-research.md`。
-文件名相同不代表资源相同。上述环境也不代表其他 Windows、ELF、PVF 或裸机 Linux 的结果。
-整理文档没有重新运行这些实验，也不引入 Linux 环境为产品依赖。
+Robot 后续战斗测试使用另一组客户端与 PVF，详见 [Robot 战斗记录](https://github.com/zmbksyyr/dnf-robot/blob/main/doc/combat.md)。
 
 ## 执行模型与性能判断
 
@@ -208,32 +204,8 @@ GM 自检／首次打开会生成 `resources/config/`，它属于验证现场，
 这次没有新增 Linux 或 600 人负载测试。证据：
 `dnf-native-output/release-3.0-20261120-restore/{validation-summary,release-receipt}.json`。
 
-## 以后如何使用本文
+## Linux 隔离环境与停服诊断（2026-11-22 至 23）
 
-先匹配症状、源版本和资源哈希，复核对应已保存结果，再运行最小相关回归。
-只有目标 ELF／PVF／客户端／系统改变、出现反例，或测试确实未覆盖当前问题时，才重新实验。
-新增记录应包含触发条件、根因、最终决定、排除方案、验证层级和证据位置；旧计划被后续实测推翻时明确更正。
-GM 内存态操作的业务语义归 GM `docs/knowledge.md`，Robot 调度与战斗归其对应文档，避免三仓重复维护同一结论。
-
-## 2026-11-22 Linux 隔离验收环境诊断
-
-本节只记录 Native 侧环境诊断，不把 Robot 的地下城业务结果归入 Native 功能验收。
-
-- DrvFS 上运行原 i386 glibc 的 `stat` 曾返回 `errno=75 (EOVERFLOW)`，导致 auction 在初始化阶段退出。GDB 记录见 `x/acceptance-20261121/linux-live-20261122/stage3/auction-overflow-gdb.log`，复现脚本为 `prove_linux_live_stat_overflow.py`；将验收资产放到私有 ext4 盘后该文件系统诊断不再阻塞服务启动。该结果只适用于本次隔离副本和挂载方式。
-- anti 插件在场时角色页出现空白，隔离插件后恢复；插件已按原哈希恢复。这不是 Native 登录失败结论，也没有把它作为 Robot 业务修复。
-- 复制过滤不得用 `core.*` 通配符判断崩溃转储：合法的 `core.lua`、`core.so` 会被误报或遗漏。应按 ELF 文件头 `ET_CORE` 识别转储，并保留合法模块。
-- 本次停止收据记录 `dbmw_guild` 返回 `-11`，其发生时点未定位；该异常不能记为整组服务正常停止，也没有据此修改 Native 代码。收据位于 `x/acceptance-20261121/linux-live-20261122/stage4/service-stop.json`。
-- 11月22日stage5运行期0.5秒poll未发现辅助服务退出；从全alive开始的停止watch将本轮辅助非零退出定位到stack停止请求之后。`dbmw_mnt=-11`，manager/dbmw_guild/dbmw_stat/monitor/guild/statics/coserver均为1；game正常exit0。dbmw_guild在只观察GDB下exit1、未捕获SIGSEGV，不能据此解释或宣称修复stage4的-11。没有修改Native源码，也不把本轮整组停止记为正常。证据为stage5下`service-stop-timeline.json`、`guild-shutdown-gdb.log`及`activegate2-cleanup.json`。
-- 11月23日 `linux-combat1` 在Linux原ELF隔离栈上正常请求停止后，`dbmw_guild=-11`，manager/dbmw_mnt/dbmw_stat/monitor/guild/statics/coserver为1；bridge/community/auction/point/channel/relay/stun和本轮game为0，独立Robot及sink亦为0。`before-stack-stop.json`和`isolated-stack-finished.json`将该退出限制在本次停止请求之后，不将整组记为干净停止，也不归因于Windows Native宿主。额外bind和ext4已卸载，新MySQL关闭，原33306实例保留。本轮没有修改Native实现或新增Native业务验收；Robot真实战斗及客户端加载退出结果归其仓库。证据 `x/acceptance-20261121/linux-combat1/stage-audit.json`（SHA-256 `e389c3cc61d7d57f0aeccc6246bf13a9226ea1ac8ed78ee32df5396667511f1a`）及`service-stop.json`。
-
-
-## 2026-11-23 Linux 原 channel 停服时的日志竞争
-
-Robot材料请求的Windows Native/Linux隔离对照中，Windows game经控制器正常停止exit0；Linux game和MySQL亦为0，但原channel最终为-6，并新增1377308672字节core。本次私有脚本先停game，再按启动顺序停止辅助服务，bridge先于channel；不能据此称整栈正常停止或Native功能通过。
-
-原channel SHA-256为7f7f6bd9eea6452dc463bca2f2e33f07eec7675e9f37e280e92739cfb87747bd，core的NT_FILE及首个4096字节原ELF页独立匹配。主线程栈位于exit→全局日志对象析构→fclose；并存CheckThread在gFileLogError的endl中调用空地址，先触发SIGSEGV，再由原Neof_SignalHandler(sig11)→abort形成SIGABRT。core于21:50:28创建，game已于21:50:14正常退出，bridge重连错误持续至故障。定位为停止期间日志销毁与工作线程写日志竞争，尚未证明具体成员释放次序，也没有原ELF修复。
-
-所有新增进程已退出、挂载和loop已移除，DP2账号认证及grants精确恢复，原33306 MySQL保留。完整core、原字节检查和GDB警告/失败诊断见x/acceptance-20261121/material-fault1/{channel-core-diagnosis.json,channel-core-final.private.log,linux-run1-runtime-cleanup.json,diagnostic-notes.md}，统一审计为该目录stage-audit.json。Native实现未改；材料业务结果归Robot审查，不把Linux原服务故障归因于Windows宿主。后续停服验收须核对依赖顺序及工作线程结束，不能以进程最终消失代替正常退出。
-
-
-- 11月23日后续material-deadline1在独立冷拷贝上先停game、再按辅助启动逆序停止，使channel先于bridge等依赖退出。本次channel24055正常exit0、只读检查其目录无新增core，game24067/MySQL23930亦为0；manager、三项dbmw、monitor、guild、statics、coserver仍为1。此单次顺序调整未修改原ELF/Native实现，不证明此前日志竞争已修复或整栈正常。清理、旧源只读复核与原始输出见x/acceptance-20261121/material-deadline1/{linux-run1-runtime-cleanup.json,channel-cleanup-check.json,stage-audit.json}；材料回执超时的产品修复及业务验证归Robot仓库。
+- i386 glibc 在该 DrvFS 挂载上返回 `EOVERFLOW`，改用私有 ext4 后 auction 可启动。隔离 anti 插件后角色页恢复。复制夹具需按 ELF 的 `ET_CORE` 识别转储，保留 `core.lua`、`core.so`。
+- 不同轮次在停止请求后观察到 `dbmw_guild=-11` 或 `dbmw_mnt=-11`。原 channel 曾在日志析构与工作线程写入竞争时产生 core。后续逆序停服一次，channel 返回 0，其他辅助服务仍有非零退出。
+- 按轮次核对服务退出时间线、core 和恢复收据。原始 GDB 结果及各轮异常保留在[环境诊断](https://github.com/zmbksyyr/dnf-native/blob/507979f00faa79c2db988bd6058a0cbe1f9314ed/docs/knowledge.md?plain=1#L218)与[channel 停服对照](https://github.com/zmbksyyr/dnf-native/blob/507979f00faa79c2db988bd6058a0cbe1f9314ed/docs/knowledge.md?plain=1#L230)。
