@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+"""One entry point for the dnf-native test suite.
+
+The suite is a set of standalone scripts with different prerequisites. This
+runner makes those prerequisites explicit instead of silently failing:
+
+* ``build``   - needs ``tools/bootstrap.py`` + ``tools/build_all.py``
+* ``host``    - build, plus the host binaries (defaults to the build dir)
+* ``gui``     - build, a packaged GUI exe and a stopped test instance
+* ``package`` - build, a packaged release directory
+* ``db``      - needs a real database/client; never runs automatically
+
+Every test that accepts a forwarded option (``--gui``, ``--instance``, ...)
+gets it only when the option is supplied, so a missing prerequisite becomes a
+SKIP with an explicit reason rather than a stack trace.
+
+Exit codes: 0 all selected tests passed (skips allowed), 1 any failure,
+2 bad usage. ``--list`` always exits 0.
+
+Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS_DIR = ROOT / "tests"
+
+# name -> (group, options accepted by that script)
+TESTS: dict[str, tuple[str, list[str]]] = {
+    "test_auction_catalog.py": ("db", ["expect-hash", "expect-item", "gui-build", "output", "pvf", "reference-zip"]),
+    "test_auction_guard.py": ("build", []),
+    "test_auction_runtime.py": ("build", []),
+    "test_bridge.py": ("db", ["client", "db-config", "game-proxy", "host", "port"]),
+    "test_channel.py": ("host", ["host", "port"]),
+    "test_clone_parallel.py": ("host", ["hosts", "label", "linux-distro"]),
+    "test_descriptors.py": ("host", ["hosts"]),
+    "test_diagnostics.py": ("build", []),
+    "test_elf.py": ("build", []),
+    "test_entry.py": ("build", []),
+    "test_epoll.py": ("host", ["hosts"]),
+    "test_file_sync.py": ("host", ["hosts"]),
+    "test_files.py": ("build", ["build-only"]),
+    "test_frida.py": ("build", ["item-reset"]),
+    "test_frida_reload.py": ("host", ["host"]),
+    "test_futex.py": ("host", ["hosts", "robust"]),
+    "test_game_compat.py": ("build", []),
+    "test_game_rules.py": ("build", ["level", "work"]),
+    "test_gui_auction.py": ("gui", ["gui", "instance"]),
+    "test_gui_client.py": ("gui", ["check-big5-repair", "client", "gui", "source-instance"]),
+    "test_gui_gameplay.py": ("gui", ["gui", "instance"]),
+    "test_gui_interactions.py": ("gui", ["gui", "instance"]),
+    "test_gui_keyboard.py": ("gui", ["gui", "instance"]),
+    "test_gui_layout.py": ("gui", ["gui", "instance"]),
+    "test_gui_logs.py": ("gui", ["gui", "instance"]),
+    "test_gui_long_path.py": ("gui", ["gui"]),
+    "test_gui_maintenance.py": ("gui", ["gui", "instance"]),
+    "test_gui_metrics.py": ("gui", ["gui", "instance"]),
+    "test_gui_metrics_sample.py": ("build", ["gui-build-dir", "pid"]),
+    "test_gui_plugins.py": ("gui", ["gui", "hosts", "nosegneg", "source-instance", "timeout"]),
+    "test_gui_readiness.py": ("gui", ["gui", "instance", "pvf", "script-encoding"]),
+    "test_gui_robot.py": ("gui", ["gui", "instance"]),
+    "test_gui_services.py": ("gui", ["gui", "instance"]),
+    "test_instance_workflow.py": ("gui", ["gui", "pvf"]),
+    "test_ipc.py": ("build", []),
+    "test_ld.py": ("build", []),
+    "test_linux_pvf.py": ("db", ["encoding", "fixture", "game", "module", "output", "pvf"]),
+    "test_login.py": ("db", ["instance-source", "launcher", "port"]),
+    "test_luv.py": ("host", ["host"]),
+    "test_madvise.py": ("build", []),
+    "test_mysql_maintenance.py": ("db", ["database-source", "exe"]),
+    "test_mysql_tools.py": ("db", ["exe"]),
+    "test_net.py": ("host", ["hosts"]),
+    "test_net_buffered.py": ("host", ["buffered-reset", "case", "hosts", "linux-distro", "native", "port", "probe-limits"]),
+    "test_net_closed.py": ("host", ["buffered-reset", "case", "hosts", "linux-distro", "native", "signal"]),
+    "test_net_nowait.py": ("host", ["case", "hosts", "linux-distro", "native", "port"]),
+    "test_poll.py": ("host", ["hosts"]),
+    "test_process_signal.py": ("build", []),
+    "test_pvf_templates.py": ("db", ["expect-encoding", "pvf"]),
+    "test_relay.py": ("host", ["concurrent-clients", "host", "load-seconds", "reconnect-rounds"]),
+    "test_resource_encodings.py": ("package", ["package"]),
+    "test_select_close.py": ("host", ["hosts"]),
+    "test_service_shutdown.py": ("gui", ["gui", "instance"]),
+    "test_shared_entry.py": ("host", ["hosts"]),
+    "test_site_cache.py": ("build", []),
+    "test_sysinfo.py": ("build", []),
+    "test_tcp_disconnect.py": ("host", ["hosts"]),
+    "test_timezone.py": ("host", ["hosts", "output"]),
+    "test_tls.py": ("build", []),
+    "test_vm.py": ("build", []),
+    "test_vm_concurrent.py": ("host", ["hosts"]),
+    "test_zero_pages.py": ("build", []),
+}
+
+GROUPS = ("build", "host", "gui", "package", "db")
+AUTO_GROUPS = ("build", "host")
+
+
+def _build_paths() -> tuple[Path, Path]:
+    """Import the pinned output layout without running bootstrap."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import bootstrap  # noqa: PLC0415 - intentional lazy import
+
+    return bootstrap.BUILD, bootstrap.OUTPUT
+
+
+def build_argv(name: str, options: dict[str, str]) -> list[str]:
+    """Command line for one test, forwarding only the options it accepts."""
+    accepted = TESTS[name][1]
+    argv = [sys.executable, "-B", str(TESTS_DIR / name)]
+    for key, value in options.items():
+        if key in accepted:
+            argv.extend([f"--{key}", value])
+    return argv
+
+
+def select(group: str, run_db: bool) -> list[str]:
+    if group == "all":
+        wanted = set(GROUPS) if run_db else set(GROUPS) - {"db"}
+    else:
+        wanted = {group}
+    return [name for name, (g, _) in TESTS.items() if g in wanted]
+
+
+def check_ready(group: str, options: dict[str, str]) -> str | None:
+    """Return a skip reason, or None when the group can run."""
+    build, _ = _build_paths()
+    host = build / "x86_64" / "dnf-host.exe"
+    if group in ("build", "host", "gui", "package") and not host.is_file():
+        return (
+            "缺少构建产物；先运行 python -B tools/bootstrap.py && "
+            "python -B tools/build_all.py"
+        )
+    if group == "gui":
+        if "gui" not in options:
+            return "缺少 --gui <打包后的 exe>"
+        if not Path(options["gui"]).is_file():
+            return f"--gui 指向的文件不存在：{options['gui']}"
+        if "instance" not in options:
+            return "缺少 --instance <已停止的测试实例目录>"
+    if group == "package" and "package" not in options:
+        return "缺少 --package <发布包目录>"
+    if group == "db":
+        return "需要真实数据库/客户端，按 docs/README 手动执行"
+    return None
+
+
+def selftest() -> int:
+    """Internal consistency checks; no product build required."""
+    problems: list[str] = []
+    on_disk = {path.name for path in TESTS_DIR.glob("test_*.py")}
+    missing = sorted(on_disk - set(TESTS))
+    extra = sorted(set(TESTS) - on_disk)
+    if missing:
+        problems.append(f"清单缺少用例：{missing}")
+    if extra:
+        problems.append(f"清单含不存在的用例：{extra}")
+    for name, (group, _) in TESTS.items():
+        if group not in GROUPS:
+            problems.append(f"{name}: 未知分组 {group}")
+    argv = build_argv("test_gui_gameplay.py", {"gui": "g.exe", "instance": "i"})
+    if argv[-4:] != ["--gui", "g.exe", "--instance", "i"]:
+        problems.append(f"参数转发异常：{argv}")
+    argv = build_argv("test_vm.py", {"gui": "g.exe"})
+    if len(argv) != 3:
+        problems.append(f"不应转发未声明的参数：{argv}")
+    for name in TESTS:
+        if not (TESTS_DIR / name).is_file():
+            problems.append(f"缺少文件 {name}")
+    for message in problems:
+        print(f"error: {message}")
+    print(f"test runner selftest: {len(TESTS)} scripts, {len(problems)} problems")
+    return 1 if problems else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--list", action="store_true", help="列出用例与分组")
+    parser.add_argument("--selftest", action="store_true", help="只做清单自检")
+    parser.add_argument("--group", choices=GROUPS + ("all",), default="build")
+    parser.add_argument("--run-db", action="store_true", help="--group all 时也跑 db 组")
+    parser.add_argument("--arg", action="append", default=[], metavar="NAME=VALUE",
+                        help="转发给用例的参数，如 --arg gui=../x/package/DNF-Native.exe")
+    args = parser.parse_args()
+    options: dict[str, str] = {}
+    for item in args.arg:
+        if "=" not in item:
+            parser.error(f"--arg 需要 NAME=VALUE：{item}")
+        key, value = item.split("=", 1)
+        options[key] = value
+
+    if args.selftest:
+        return selftest()
+    if args.list:
+        width = max(len(name) for name in TESTS)
+        for name, (group, opts) in sorted(TESTS.items(), key=lambda item: (item[1][0], item[0])):
+            extra = f"  [{' '.join('--' + o for o in opts)}]" if opts else ""
+            print(f"{name:<{width}}  {group:<8}{extra}")
+        print(f"\n{len(TESTS)} 个脚本；分组：build {sum(g == 'build' for g, _ in TESTS.values())}，"
+              f"host {sum(g == 'host' for g, _ in TESTS.values())}，"
+              f"gui {sum(g == 'gui' for g, _ in TESTS.values())}，"
+              f"package {sum(g == 'package' for g, _ in TESTS.values())}，"
+              f"db {sum(g == 'db' for g, _ in TESTS.values())}")
+        return 0
+
+    selected = select(args.group, args.run_db)
+    passed: list[str] = []
+    failed: list[tuple[str, int]] = []
+    skipped: list[tuple[str, str]] = []
+    for name in selected:
+        group = TESTS[name][0]
+        reason = check_ready(group, options)
+        if reason:
+            skipped.append((name, reason))
+            continue
+        argv = build_argv(name, options)
+        print(f"run  {name}", flush=True)
+        code = subprocess.run(argv, cwd=ROOT).returncode
+        if code == 0:
+            passed.append(name)
+        else:
+            failed.append((name, code))
+            print(f"FAIL {name} (exit {code})", flush=True)
+
+    print()
+    for name, reason in skipped:
+        print(f"SKIP {name}: {reason}")
+    print(f"summary: {len(passed)} passed, {len(failed)} failed, {len(skipped)} skipped")
+    if skipped:
+        print("提示：SKIP 表示前置不满足，不代表用例通过。")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

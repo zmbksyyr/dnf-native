@@ -302,6 +302,10 @@ python -B tests/test_resource_encodings.py --package ../x/dnf-native-output/pack
 python -B tests/test_instance_workflow.py --gui ../x/dnf-native-output/package/DNF-Native.exe --pvf <测试用PVF路径>
 ```
 
+统一入口是 `python -B tools/test_all.py`：`--list` 列出 62 个脚本及 build/host/gui/package/db 分组；
+默认只跑 build 组，分组前置不满足时输出 SKIP 与原因（SKIP 不等于通过）；需要外部路径时用
+`--arg gui=<exe>`、`--arg instance=<目录>` 转发，只有声明了该参数的脚本才会收到。
+
 PVF 模板专项通过原 loader、全局构造和装备函数，检查有效/缺失模板交替时的层号、变体、视觉清理及必需层号拒绝；这是函数语义验证，不能代替完整启动。后两项分别验证实际字符编码转换，以及真实 Win32 双实例生命周期、辅助服务协议和 game/DP2/Frida 启停。Lua/Frida 专项以自写夹具的退出码 42 验证接口；自然启动由实例工作流及就绪专项覆盖。GUI 测试需要可交互 Windows 桌面和空闲的服务端口，会在 `../x/dnf-native-output/probes/` 创建独立实例。其他测试所需输入及本轮实际执行结果见[验证记录](validation.md)。
 
 已有已停止的私有实例可作为 GUI 与原版停服专项的复制来源；以下命令使用外部私有实例；布局专项仅读取指定停库夹具的元数据和日志，其他专项建立独立副本：
