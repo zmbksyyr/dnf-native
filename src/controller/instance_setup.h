@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "resource_zip.h"
 #include "resource_check.h"
+#include "../elf_identity.h"
 
 static std::string ascii(const std::wstring &text) {
     if (std::any_of(text.begin(), text.end(), [](wchar_t c) { return c > 127; })) throw std::runtime_error("Expected ASCII resource metadata");
@@ -37,7 +38,7 @@ static std::string instance_secret(unsigned bytes) {
 
 static std::string legacy_password(const std::wstring &elf, const std::string &password) {
     if (password.empty() || password.size() >= 20) throw std::runtime_error("Original application requires a 1-19 byte password");
-    if (file_sha256(elf) != "0979ef164615e5e3eae006fde74ca2a39a920367dae6a143847dbc0a8d49a967")
+    if (file_sha256(elf) != ELF_DBMW_SHA256)
         throw std::runtime_error("Application credential format requires the recorded original DBMW ELF");
     std::string data = read_file(elf);
     auto le32 = [&](size_t at) -> uint32_t {

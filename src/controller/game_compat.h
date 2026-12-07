@@ -1,5 +1,6 @@
 // Instance scripts for the pinned game's documented DP2 interface.
 #pragma once
+#include "../elf_identity.h"
 
 static const char auction_level_lua[] = R"LUA(-- DNF Native auction compatibility begin
 do
@@ -29,10 +30,17 @@ end
 -- DNF Native auction compatibility end
 )LUA";
 
+static inline std::wstring elf_hash_wide(const char *text) {
+    std::wstring out;
+    for (; *text; ++text) out.push_back(static_cast<wchar_t>(*text));
+    return out;
+}
+
 static void prepare_game_compat(const Service &service) {
     if (service.name != L"game" ||
         std::find(service.environment.begin(), service.environment.end(), dp2_preload) == service.environment.end()) return;
-    if (service.elf_hash != L"da417c5e65918f655afcddb6edfdaf2fa1e77b2f208e5aa397f021fa23b79979")
+    // elf_hash is wide; build the expected value from the shared ASCII constant.
+    if (service.elf_hash != elf_hash_wide(ELF_GAME_SHA256))
         throw std::runtime_error("DP2 auction compatibility requires the pinned game ELF");
     const auto file = service.root + L"\\dp2\\df_game_r.lua";
     std::string source = read_file(file);

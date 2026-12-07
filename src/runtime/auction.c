@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../elf_identity.h"
 
 #ifndef _WIN64
 typedef int (*Make)(void *,unsigned,unsigned,int,unsigned,void *,unsigned);
@@ -192,8 +193,8 @@ int nr_auction_configure(NrRun *run,const char **error) {
         *target=(unsigned)atoi(s);
     }
     NrElf *e=&run->program;
-    int supported=!strcmp(e->sha256,"b31eafd5068b450929133365f071fc2d0dedc7a8a5b80f9c81da44ce4008290c") ||
-                  !strcmp(e->sha256,"0339aa6cc51f32c4b50fe9e55f3fd8b00d4b495fcad46871c59a5eda345c9256");
+    int supported=!strcmp(e->sha256,ELF_AUCTION_SHA256) ||
+                  !strcmp(e->sha256,ELF_POINT_SHA256);
     if(!supported) { if(requested) { *error="auction options require a pinned original auction/point ELF"; return 0; } return 1; }
 #ifdef _WIN64
     (void)utf8_index;

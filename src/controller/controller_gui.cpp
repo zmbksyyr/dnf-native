@@ -37,6 +37,7 @@ static std::wstring full_path(const std::wstring &value) {
 
 #include "service_ip.h"
 #include "instance_files.h"
+#include "../elf_identity.h"
 
 static std::wstring decode(const std::string &bytes) {
     if (bytes.empty()) return {};
@@ -950,7 +951,7 @@ struct App {
                     auto game = std::find_if(services.begin(),services.end(),[](const Service &s) {return s.name==L"game";});
                     if (game == services.end()) throw std::runtime_error("Game service is missing");
                     unsigned level = std::stoul(target);
-                    if (!game_level_valid(level) || file_sha256(game->elf) != "da417c5e65918f655afcddb6edfdaf2fa1e77b2f208e5aa397f021fa23b79979")
+                    if (!game_level_valid(level) || file_sha256(game->elf) != ELF_GAME_SHA256)
                         throw std::runtime_error("Level switch requires a supported level and the unchanged pinned game ELF");
                     // Prepare and validate the only optional script edit before
                     // stopping the game; settings and script share one backup.

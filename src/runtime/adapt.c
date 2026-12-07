@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../elf_identity.h"
 
 #ifndef _WIN64
 DWORD nr_thread_tls_slot(void);
@@ -123,7 +124,7 @@ static int trap_compare(const void *left, const void *right) {
 
 static size_t frida_inline_data_end(const NrElf *elf, const NrElfSection *section, size_t offset) {
     /* This exact Frida build embeds AES tables in .text before the next function. */
-    if (strcmp(elf->sha256, "8ca458e422dead8081c6e25831050dcbb006794c811bc2fe471f0cb59fdcc239") == 0 &&
+    if (strcmp(elf->sha256, ELF_FRIDA_SHA256) == 0 &&
         section->addr == 0x7c000 && section->offset == 0x7c000) {
         if (offset >= 0xc286c0 && offset < 0xc29300) return 0xc29300;
         if (offset >= 0xc29d40 && offset < 0xc2a940) return 0xc2a940;
@@ -143,7 +144,7 @@ static size_t frida_inline_data_end(const NrElf *elf, const NrElfSection *sectio
 
 static size_t frida_padlock_instruction_end(const NrElf *elf, const NrElfSection *section, size_t offset) {
     /* Zydis 4.1.1 omits the PadLock XSHA256 /r=e0 form used by this build. */
-    if (strcmp(elf->sha256, "8ca458e422dead8081c6e25831050dcbb006794c811bc2fe471f0cb59fdcc239") == 0 &&
+    if (strcmp(elf->sha256, ELF_FRIDA_SHA256) == 0 &&
         section->addr == 0x7c000 && section->offset == 0x7c000 && offset == 0xc4307a &&
         memcmp(elf->file + section->offset + offset, "\xf3\x0f\xa6\xe0", 4) == 0)
         return offset + 4;

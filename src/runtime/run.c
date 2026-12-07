@@ -5,6 +5,7 @@
 #include <mmsystem.h>
 #include <stdio.h>
 #include <string.h>
+#include "../elf_identity.h"
 
 /* glibc derives pthread's default from RLIMIT_STACK. Channel's receive path
    alone needs over 640 KiB, so use an 8 MiB default. */
@@ -740,7 +741,7 @@ int nr_run(NrRun *run) {
     /* Pinned original glibc 2.17 loader. No loader or TLS data is changed;
        arbitrary GS:16 call targets always retain their original behavior. */
     NrElf *loader = &run->interpreter;
-    if (!strcmp(loader->sha256, "12d9ecb8cd7ddc7491b2726d0bc5a2a47f4364646e49da115b7c7b4548535dfd")) {
+    if (!strcmp(loader->sha256, ELF_LOADER_SHA256)) {
         uintptr_t pc = loader->bias + 0x1130;
         if (pc < (uintptr_t)loader->allocation || loader->allocation_size < 3 ||
             pc - (uintptr_t)loader->allocation > loader->allocation_size - 3 ||

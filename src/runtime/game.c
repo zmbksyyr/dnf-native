@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../elf_identity.h"
 
 /* Application rules, independently checked against the pinned ELF's complete
    instructions. Disk inputs remain unchanged. Do not import replacement ELFs:
@@ -64,7 +65,7 @@ int nr_game_mailbox(NrRun *run, CONTEXT *c) {
     return 0;
 #else
     if (c->Eip != MAILBOX_CONSTRUCTOR || run->program.bias ||
-        strcmp(run->program.sha256, "da417c5e65918f655afcddb6edfdaf2fa1e77b2f208e5aa397f021fa23b79979")) return 0;
+        strcmp(run->program.sha256, ELF_GAME_SHA256)) return 0;
     EnterCriticalSection(&run->memory_lock);
     int valid = c->Esp >= 4 && nr_memory(c->Esp, 8, 0) && nr_memory(c->Esp - 4, 4, 1);
     uintptr_t object = valid ? *(const uint32_t *)(uintptr_t)(c->Esp + 4) : 0;
@@ -91,7 +92,7 @@ int nr_game_configure(NrRun *run, const char **error) {
         value = run->environment[i] + sizeof(prefix) - 1;
     }
     NrElf *elf = &run->program;
-    int supported = !strcmp(elf->sha256, "da417c5e65918f655afcddb6edfdaf2fa1e77b2f208e5aa397f021fa23b79979") && !elf->bias;
+    int supported = !strcmp(elf->sha256, ELF_GAME_SHA256) && !elf->bias;
     if (!supported) {
         if (value) { *error = "level selection requires the pinned original i386 game ELF"; return 0; }
         return 1;

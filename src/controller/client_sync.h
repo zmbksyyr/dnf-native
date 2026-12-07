@@ -1,9 +1,10 @@
 // Optional client import. Existing files are backed up before any replacement.
 #pragma once
+#include "../elf_identity.h"
 namespace client_sync {
 struct Status { int pvf=0,keys=0; bool reentry_fix=false; };
-inline constexpr char original_big5[]="c3dde22a8b19e5deff5c498533e0830d13fec5605e81adeda9373841e6e22dec";
-inline constexpr char fixed_big5[]="4827c2df105878c0c34982ab01f26a7352de741fc48a6df6bf814846ae0c2b63";
+inline constexpr char original_big5[]=CLIENT_PVF_BIG5_SHA256;
+inline constexpr char fixed_big5[]=CLIENT_PVF_FIXED_SHA256;
 inline std::wstring selected(const std::wstring &instance) {return setting(instance+L"\\services.ini",L"client",L"directory");}
 inline std::wstring private_path(const std::wstring &client) {
     return present(client+L"\\private_key.pem")?client+L"\\private_key.pem":client+L"\\privatekey.pem";

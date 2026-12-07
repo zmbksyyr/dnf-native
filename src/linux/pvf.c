@@ -9,12 +9,13 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include "../elf_identity.h"
 
 #if !defined(__linux__) || !defined(__i386__)
 #error This module requires Linux i386
 #endif
 
-static const char game_hash[] = "da417c5e65918f655afcddb6edfdaf2fa1e77b2f208e5aa397f021fa23b79979";
+static const char game_hash[] = ELF_GAME_SHA256;
 static unsigned absent, creatures;
 static const char *selected_encoding;
 

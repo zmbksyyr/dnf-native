@@ -4,9 +4,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../elf_identity.h"
 
 #ifndef _WIN64
-static const char game_hash[] = "da417c5e65918f655afcddb6edfdaf2fa1e77b2f208e5aa397f021fa23b79979";
+static const char game_hash[] = ELF_GAME_SHA256;
 enum { LAYOUT_RESULT = 0x089c1d31, ACTION_PATHS = 0x089c1e80, LAYOUT_RETURN = 0x089c2826,
        CREATURE_PARSED = 0x0833ccdf, SYNC_INSTANCE = 0x0861cbb4,
        STRING_TABLE = 0x088bb551, SCRIPT_CODEPAGE = 0x093febf8,

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include "../elf_identity.h"
 
 #ifndef _WIN64
 static void service_log(const char *format, ...) {
@@ -28,9 +29,9 @@ typedef struct {
 } ServiceStop;
 
 static const ServiceStop profiles[] = {
-    {"0979ef164615e5e3eae006fde74ca2a39a920367dae6a143847dbc0a8d49a967",
+    {ELF_DBMW_SHA256,
      0x806c0c2, 0x81aaacd, 0x8063692, 0x128, 0x9c, 0x81a67d8, 0x81a7180, 0x81a8940, 1},
-    {"74b3adba3c2d376547ee65c53940129bd20af9e48926be3f4facc7d729dd65e3",
+    {ELF_DBMW_ALT_SHA256,
      0x805e3b4, 0x8156e1d, 0x805d9ba, 0xcc, 0xc8, 0x8155f78, 0x8156920, 0x815f6c0, 0},
 };
 
