@@ -1,4 +1,5 @@
 #include "run.h"
+#include "../pvf_encoding_table.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,9 +52,9 @@ static unsigned table_encoding(const unsigned char *table, uint32_t size) {
     for (uint32_t i = 1; i <= count; ++i) {
         if (offsets[i] < offsets[i - 1] || offsets[i] > size - 4) return 0;
     }
-    const UINT pages[] = {936, 950};
+    const UINT pages[] = {PVF_ENC_CP_GBK, PVF_ENC_CP_BIG5};
     /* A small, independently chosen language sample; no reference byte tables. */
-    static const wchar_t common[] = L"的一是不在人有我和这這为為个個中来來上大们們到说說时時要会會对對能以地得可也就出子生自年过過于於着著下";
+    static const wchar_t common[] = PVF_ENC_COMMON_SAMPLE;
     int64_t scores[2] = {0};
     unsigned invalid[2] = {0}, words[2] = {0}, private_chars[2] = {0}, samples = 0;
     wchar_t *wide = NULL;
@@ -77,20 +78,20 @@ static unsigned table_encoding(const unsigned char *table, uint32_t size) {
             int n = MultiByteToWideChar(pages[p], MB_ERR_INVALID_CHARS, text, (int)length, wide, (int)capacity);
             if (!n) { invalid[p] += nonascii; scores[p] -= nonascii; continue; }
             for (int j = 0; j < n; ++j) {
-                if (wide[j] && wcschr(common, wide[j])) { ++words[p]; scores[p] += 8; }
-                if (wide[j] >= 0xe000 && wide[j] <= 0xf8ff) { ++private_chars[p]; scores[p] -= 4; }
+                if (wide[j] && wcschr(common, wide[j])) { ++words[p]; scores[p] += PVF_ENC_WORD_SCORE; }
+                if (wide[j] >= 0xe000 && wide[j] <= 0xf8ff) { ++private_chars[p]; scores[p] += PVF_ENC_PRIVATE_SCORE; }
             }
         }
     }
     free(wide);
     unsigned chosen = 0;
-    if (!samples) chosen = 950; /* ASCII is identical in both encodings. */
-    else if (scores[0] > 0 && scores[0] - scores[1] >= 16) chosen = 936;
-    else if (scores[1] > 0 && scores[1] - scores[0] >= 16) chosen = 950;
+    if (!samples) chosen = PVF_ENC_CP_BIG5; /* ASCII is identical in both encodings. */
+    else if (scores[0] > 0 && scores[0] - scores[1] >= PVF_ENC_MIN_MARGIN) chosen = PVF_ENC_CP_GBK;
+    else if (scores[1] > 0 && scores[1] - scores[0] >= PVF_ENC_MIN_MARGIN) chosen = PVF_ENC_CP_BIG5;
     fprintf(stderr, "pvf script encoding auto samples=%u GBK(score=%lld invalid_bytes=%u common=%u private=%u) BIG5(score=%lld invalid_bytes=%u common=%u private=%u) selected=%s\n",
             samples, (long long)scores[0], invalid[0], words[0], private_chars[0],
             (long long)scores[1], invalid[1], words[1], private_chars[1],
-            chosen == 936 ? "GBK" : chosen == 950 ? "BIG5" : "ambiguous");
+            chosen == PVF_ENC_CP_GBK ? "GBK" : chosen == PVF_ENC_CP_BIG5 ? "BIG5" : "ambiguous");
     return chosen;
 }
 #endif

@@ -9,6 +9,7 @@
 #include <sstream>
 #include <algorithm>
 #include <functional>
+#include "../pvf_encoding_table.h"
 
 namespace market {
 inline uint32_t word(const std::string &s,size_t at) {
@@ -39,17 +40,17 @@ class Pvf {
     std::map<int,std::map<std::string,std::string>> links;
     std::map<int,std::string> link_files;
     UINT detect_encoding() const {
-        const wchar_t common[]=L"的一是不在人有我和这這为為个個中来來上大们們到说說时時要会會对對能以地得可也就出子生自年过過于於着著下";
-        long long score[2]={}; UINT cps[]={936,950}; unsigned count=word(strings,0);
+        const wchar_t common[]=PVF_ENC_COMMON_SAMPLE;
+        long long score[2]={}; UINT cps[]={PVF_ENC_CP_GBK,PVF_ENC_CP_BIG5}; unsigned count=word(strings,0);
         for(unsigned i=0;i<count;i+=std::max(1u,count/16384)) {
             auto s=raw_string((int)i);
             if(std::none_of(s.begin(),s.end(),[](unsigned char c){return c>=128;})) continue;
             for(unsigned j=0;j<2;++j) try {
-                for(wchar_t c:wide(s,cps[j])) { if(c && std::wcschr(common,c)) score[j]+=8; if(c>=0xe000 && c<=0xf8ff) score[j]-=4; }
+                for(wchar_t c:wide(s,cps[j])) { if(c && std::wcschr(common,c)) score[j]+=PVF_ENC_WORD_SCORE; if(c>=0xe000 && c<=0xf8ff) score[j]+=PVF_ENC_PRIVATE_SCORE; }
             } catch(...) { score[j]-=(long long)s.size(); }
         }
-        if(score[0]>0 && score[0]-score[1]>=16) return 936;
-        if(score[1]>0 && score[1]-score[0]>=16) return 950;
+        if(score[0]>0 && score[0]-score[1]>=PVF_ENC_MIN_MARGIN) return PVF_ENC_CP_GBK;
+        if(score[1]>0 && score[1]-score[0]>=PVF_ENC_MIN_MARGIN) return PVF_ENC_CP_BIG5;
         throw std::runtime_error("PVF text encoding is ambiguous; no index was generated");
     }
 public:
