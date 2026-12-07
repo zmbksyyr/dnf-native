@@ -107,6 +107,11 @@ FLAG_OPTIONS = {
     ("test_net_buffered.py", "probe-limits"),
     ("test_net_closed.py", "buffered-reset"),
 }
+REPEATABLE_OPTIONS = {
+    ("test_auction_catalog.py", "expect-hash"),
+    ("test_auction_catalog.py", "expect-item"),
+    ("test_auction_catalog.py", "pvf"),
+}
 TESTS: dict[str, tuple[str, dict[str, str]]] = {
     name: (group, {option: ("flag" if (name, option) in FLAG_OPTIONS else "value")
                    for option in options})
@@ -151,18 +156,22 @@ def _build_paths() -> tuple[Path, Path]:
     return bootstrap.BUILD, bootstrap.OUTPUT
 
 
-def build_argv(name: str, options: dict[str, str]) -> list[str]:
+def build_argv(name: str, options: dict[str, str | list[str]]) -> list[str]:
     """Command line for one test, forwarding only the options it accepts."""
     accepted = TESTS[name][1]
     argv = [sys.executable, "-B", str(TESTS_DIR / name)]
     for key, value in options.items():
         if key in accepted:
             if accepted[key] == "flag":
+                if not isinstance(value, str):
+                    raise ValueError(f"--{key} is not repeatable")
                 enabled = parse_flag(value)
                 if enabled:
                     argv.append(f"--{key}")
             else:
-                argv.extend([f"--{key}", value])
+                values = value if isinstance(value, list) and (name, key) in REPEATABLE_OPTIONS else [value[-1] if isinstance(value, list) else value]
+                for item in values:
+                    argv.extend([f"--{key}", item])
     return argv
 
 
@@ -200,8 +209,6 @@ def check_ready(name: str, group: str, options: dict[str, str]) -> str | None:
             return "missing --gui <packaged exe>"
         if not Path(options["gui"]).is_file():
             return f"--gui does not exist: {options['gui']}"
-        if "instance" not in options:
-            return "missing --instance <stopped instance dir>"
     if group == "package" and "package" not in options:
         return "missing --package <package dir>"
     return None
@@ -231,6 +238,9 @@ def selftest() -> int:
     path_argv = build_argv("test_gui_long_path.py", {"gui": path})
     if path_argv[-2:] != ["--gui", path]:
         problems.append(f"path forwarding is wrong: {path_argv}")
+    repeated = build_argv("test_auction_catalog.py", {"pvf": ["one.pvf", "two.pvf"]})
+    if repeated[-4:] != ["--pvf", "one.pvf", "--pvf", "two.pvf"]:
+        problems.append(f"repeatable option forwarding is wrong: {repeated}")
     for name, keys in REQUIRED.items():
         if name not in TESTS:
             problems.append(f"REQUIRED lists an unknown test: {name}")
@@ -266,15 +276,23 @@ def main() -> int:
     parser.add_argument("--arg", action="append", default=[], metavar="NAME=VALUE",
                         help="forward an option, e.g. --arg gui=../x/package/DNF-Native.exe")
     args = parser.parse_args()
-    options: dict[str, str] = {}
+    options: dict[str, str | list[str]] = {}
     for item in args.arg:
         if "=" not in item:
             parser.error(f"--arg expects NAME=VALUE: {item}")
         key, value = item.split("=", 1)
-        options[key] = value
+        if any((name, key) in REPEATABLE_OPTIONS for name in TESTS):
+            previous = options.setdefault(key, [])
+            if not isinstance(previous, list):
+                parser.error(f"--arg {key} cannot mix scalar and repeated values")
+            previous.append(value)
+        else:
+            options[key] = value
     flag_names = {option for _, option in FLAG_OPTIONS}
     for key, value in options.items():
         if key in flag_names:
+            if not isinstance(value, str):
+                parser.error(f"--arg {key} cannot be repeated")
             try:
                 parse_flag(value)
             except ValueError as error:

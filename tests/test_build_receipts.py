@@ -29,10 +29,20 @@ def main():
             header.write_bytes(b"version one\n")
             receipt = {"src/elf_identity.h": hashlib.sha256(header.read_bytes()).hexdigest()}
             build_instance_package.ROOT = root
-            build_instance_package.check_sources(receipt)
+            required = ("src/elf_identity.h", "src/pvf_encoding_table.h")
+            try:
+                build_instance_package.check_sources(receipt, required)
+            except ValueError as error:
+                assert "src/pvf_encoding_table.h" in str(error)
+            else:
+                raise AssertionError("incomplete build receipt was accepted")
+            encoding = root / "src/pvf_encoding_table.h"
+            encoding.write_bytes(b"encoding version one\n")
+            receipt["src/pvf_encoding_table.h"] = hashlib.sha256(encoding.read_bytes()).hexdigest()
+            build_instance_package.check_sources(receipt, required)
             header.write_bytes(b"version two\n")
             try:
-                build_instance_package.check_sources(receipt)
+                build_instance_package.check_sources(receipt, required)
             except ValueError as error:
                 assert "rebuild before packaging" in str(error)
             else:

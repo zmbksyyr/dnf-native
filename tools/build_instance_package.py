@@ -15,7 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 GAME_PVF = "home/neople/game/Script.pvf"
 
 
-def check_sources(sources):
+def check_sources(sources, required=()):
+    missing = sorted(set(required) - set(sources))
+    if missing:
+        raise ValueError("Build receipt is missing required sources: " + ", ".join(missing))
     for name, expected in sources.items():
         if sha256(ROOT / name) != expected:
             raise ValueError("Build sources changed; rebuild before packaging: " + name)
@@ -69,7 +72,8 @@ def main():
             raise ValueError("Native ELF dependency is missing: " + json.dumps(missing))
         closure[arch] = {"elf_count": len(entries), "missing": missing}
     gui_receipt = json.loads((gui / "build-receipt.json").read_text(encoding="utf-8"))
-    check_sources(gui_receipt["sources"])
+    shared_headers = ("src/elf_identity.h", "src/pvf_encoding_table.h")
+    check_sources(gui_receipt["sources"], shared_headers)
     if sha256(gui / "DNF-Native.exe") != gui_receipt["output_sha256"]:
         raise ValueError("GUI differs from its build receipt")
     if sha256(gui / "runtime/mysql-control.exe") != gui_receipt["mysql_sha256"]:
@@ -91,7 +95,7 @@ def main():
     host_receipts = json.loads((hosts / "build-receipt.json").read_text(encoding="utf-8"))
     for arch in ("i686", "x86_64"):
         receipt = next(r for r in host_receipts if r["arch"] == arch)
-        check_sources(receipt["sources"])
+        check_sources(receipt["sources"], shared_headers)
         if sha256(hosts / arch / "dnf-host.exe") != receipt["output_sha256"]:
             raise ValueError("Host differs from its build receipt: " + arch)
     output.mkdir(parents=True, exist_ok=False)
