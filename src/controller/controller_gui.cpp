@@ -880,7 +880,7 @@ struct App {
                     }
                     if(id==CLIENT_FIX_PVF) {
                         if(instance_pending()) throw std::runtime_error("Complete instance maintenance before client PVF repair");
-                        result->details=client_sync::fix_client_pvf(instance,assets);
+                        result->details=client_sync::fix_client_pvf(instance);
                         result->status=L"客户端 PVF 修复完成";
                     }
                     result->client=client_sync::inspect(instance,services);
@@ -1003,6 +1003,7 @@ struct App {
                     prepare_market();
                     result->status=L"当前月与下月的拍卖、响应日志表已核对";
                 } else if (id == ALL_START || id == ALL_STOP || id == ELF_START || id == ELF_STOP) {
+                    if(id==ALL_START) require_game_pvf(instance);
                     if (id == ALL_START && !owned.process) result->started = start_database(window, tool, instance);
                     if (id == ALL_START || (id == ELF_START && selected >= 0 && static_cast<size_t>(selected) < services.size() &&
                         (services[selected].name==L"game" || services[selected].name==L"auction" || services[selected].name==L"point"))) prepare_months();

@@ -1,4 +1,4 @@
-"""Exercise the production catalog with two real PVFs and the packaged reference."""
+"""Compare embedded auction categories with their verified PVF source."""
 import argparse
 import hashlib
 import json
@@ -16,7 +16,9 @@ PROBE = r'''
 int wmain(int argc,wchar_t **argv) {
     if(argc!=5) return 2;
     try {
-        auto c=market::catalog(argv[1],[&] { return ResourceZip(argv[2]).read("home/neople/game/Script.pvf"); });
+        market::Pvf reference(ResourceZip(argv[2]).read("home/neople/game/Script.pvf"));
+        if(market::category_reference(reference)!=market::packaged_categories()) return 4;
+        auto c=market::catalog(argv[1]);
         auto dat=c.dat(); write_private(argv[3],dat);
         std::string excluded;
         for(const auto &v:c.items) if(!v.second.reason.empty()) excluded+=std::to_string(v.first)+"\t"+v.second.reason+"\n";

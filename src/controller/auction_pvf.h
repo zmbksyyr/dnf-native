@@ -1,5 +1,5 @@
 // Independent PVF reader. Prefer the selected PVF's own category evidence.
-// A missing table can use exact semantic descriptors from the packaged PVF;
+// A missing table can use exact semantic descriptors from the reference table;
 // ambiguous categories are reported, never inferred from matching item IDs.
 #pragma once
 #include <array>
@@ -38,11 +38,6 @@ class Pvf {
     std::map<std::string,Entry> entries;
     std::map<int,std::map<std::string,std::string>> links;
     std::map<int,std::string> link_files;
-    static std::string decrypt(std::string s,uint32_t crc) {
-        if(s.size()%4) throw std::runtime_error("PVF encrypted span is not word aligned");
-        for(size_t i=0;i<s.size();i+=4) { uint32_t n=word(s,i)^(crc^0x81a79011u); n=(n>>6)|(n<<26); std::memcpy(s.data()+i,&n,4); }
-        return s;
-    }
     UINT detect_encoding() const {
         const wchar_t common[]=L"的一是不在人有我和这這为為个個中来來上大们們到说說时時要会會对對能以地得可也就出子生自年过過于於着著下";
         long long score[2]={}; UINT cps[]={936,950}; unsigned count=word(strings,0);
@@ -58,6 +53,15 @@ class Pvf {
         throw std::runtime_error("PVF text encoding is ambiguous; no index was generated");
     }
 public:
+    static std::string crypt(std::string s,uint32_t crc,bool encrypt=false) {
+        if(s.size()%4) throw std::runtime_error("PVF encrypted span is not word aligned");
+        for(size_t i=0;i<s.size();i+=4) {
+            uint32_t n=word(s,i),mask=crc^0x81a79011u;
+            n=encrypt?((n<<6)|(n>>26))^mask:((n^mask)>>6)|((n^mask)<<26);
+            std::memcpy(s.data()+i,&n,4);
+        }
+        return s;
+    }
     UINT encoding=0;
     explicit Pvf(const std::wstring &path) : Pvf(read_file(path)) {}
     explicit Pvf(std::string bytes) : data(std::move(bytes)) {
@@ -65,7 +69,7 @@ public:
         uint32_t length=word(data,head+4),crc=word(data,head+8),count=word(data,head+12);
         base=head+16ull+length;
         if(base>data.size()) throw std::runtime_error("PVF directory is truncated");
-        auto tree=decrypt(data.substr(head+16,length),crc); size_t at=0;
+        auto tree=crypt(data.substr(head+16,length),crc); size_t at=0;
         for(uint32_t i=0;i<count;++i) {
             uint32_t n=word(tree,at+4); at+=8;
             if(n>tree.size()-at) throw std::runtime_error("PVF pathname exceeds directory");
@@ -97,7 +101,7 @@ public:
     }
     std::string file(const std::string &s) const {
         auto i=entries.find(normalized(s)); if(i==entries.end()) throw std::runtime_error("PVF missing file: "+s);
-        auto e=i->second; auto out=decrypt(data.substr(base+e.offset,(uint64_t(e.size)+3)&~3ull),e.crc); out.resize(e.size); return out;
+        auto e=i->second; auto out=crypt(data.substr(base+e.offset,(uint64_t(e.size)+3)&~3ull),e.crc); out.resize(e.size); return out;
     }
     std::string raw_string(int i) const {
         if(i<0 || unsigned(i)>=word(strings,0)) throw std::runtime_error("PVF string reference is invalid");
@@ -226,12 +230,33 @@ inline std::map<std::string,std::set<std::string>> category_reference(Pvf &p) {
     }
     return out;
 }
-inline Catalog catalog(const std::wstring &path,const std::function<std::string()> &reference={}) {
+inline std::map<std::string,std::set<std::string>> packaged_categories() {
+    HRSRC resource=FindResourceW(nullptr,MAKEINTRESOURCEW(202),RT_RCDATA);
+    require(resource!=nullptr,"Find auction category reference");
+    HGLOBAL loaded=LoadResource(nullptr,resource);
+    require(loaded!=nullptr,"Load auction category reference");
+    const char *bytes=static_cast<const char *>(LockResource(loaded));
+    require(bytes!=nullptr,"Read auction category reference");
+    std::istringstream lines(std::string(bytes,SizeofResource(nullptr,resource)));
+    std::string line;std::map<std::string,std::set<std::string>> out;
+    while(std::getline(lines,line)) {
+        if(!line.empty() && line.back()=='\r') line.pop_back();
+        auto tab=line.find('\t');
+        if(tab==std::string::npos || tab==0 || tab+1==line.size()) throw std::runtime_error("Invalid auction category reference");
+        auto category=line.substr(0,tab);
+        if(category.find_first_not_of("0123456789")!=std::string::npos || std::stoul(category)==0 || std::stoul(category)>65535)
+            throw std::runtime_error("Invalid auction reference category");
+        out[line.substr(tab+1)].insert(category);
+    }
+    if(out.empty()) throw std::runtime_error("Empty auction category reference");
+    return out;
+}
+inline Catalog catalog(const std::wstring &path) {
     Catalog out; out.pvf_hash=file_sha256(path); Pvf p(path); out.encoding=p.encoding;
     auto raw=pvf_iteminfo(p);
     std::map<std::string,std::set<std::string>> reference_categories;
-    if(raw.empty() && reference) {
-        Pvf packaged(reference()); reference_categories=category_reference(packaged);
+    if(raw.empty()) {
+        reference_categories=packaged_categories();
         out.categories_from_reference=true;
     }
     std::map<std::string,std::set<std::string>> categories;

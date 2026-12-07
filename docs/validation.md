@@ -4,6 +4,14 @@
 
 本文区分清理阶段、上轮目录整理和原项目历史实测。验证环境、源码/程序哈希及实际运行范围以对应 JSON 收据为准。用户已确认现有业务验证通过；下文保留各阶段的具体测试和历史故障记录。
 
+## 发布包 PVF 占位（2026-12-07）
+
+按用户要求，3.0.4 的 `native.zip` 保留 `home/neople/game/Script.pvf` 路径，内容为空，657 项清单及新建解压流程保持；逐成员核对其余 656 项与固定基底相同，清单及 ZIP 哈希匹配。原基底只用于构建/测试，未改写。收据位于工作区 `x/acceptance-fixes/no-default-pvf/`。
+
+Windows 10 x64 19044 上严格构建通过。`test_gui_client.py --check-big5-repair` 的 16 项真实窗口检查通过，包含空 PVF 在启动数据库/服务前被拒绝、从客户端导入、原文件备份、冲突拒绝与回滚、直接从已验证客户端输入生成 BIG5 修复版、锁定重试、修复后置灰和独立 GM 打开；未启动测试数据库和游戏进程。最终收据为 `x/dnf-native-output/probes/20261207T033421390660Z/gui-client/receipt.json`。
+
+`test_auction_catalog.py` 从原基底完整推导的分类关系与嵌入表一致；9562 PVF 的索引 SHA-256 为 `b4204f4721ab7003198f38278db2ec40c574f30030ddfb6e45afbab747c5295f`，与改动前逐字节相同，收据为 `no-default-pvf/catalog-test/receipt.json`。本轮未重跑完整数据库/原 ELF 生命周期，不将文件测试写成完整启停验证。
+
 ## 内存权限缓存与 600 假人负载（2026-11-19）
 
 固定原 i386 game `da417c5e…b79979`、基底 PVF、MySQL 5.7.44，本机 Windows 10 x64

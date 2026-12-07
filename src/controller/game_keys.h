@@ -45,3 +45,11 @@ static void prepare_game_keys(const std::wstring &instance) {
     if(!existing) write_private(priv,secret);
     if(GetFileAttributesW(pub.c_str())==INVALID_FILE_ATTRIBUTES) write_private(pub,public_key);
 }
+
+static void require_game_pvf(const std::wstring &instance) {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    auto path=game_directory(instance)+L"\\Script.pvf";
+    if(!GetFileAttributesExW(path.c_str(),GetFileExInfoStandard,&data) ||
+       (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || (!data.nFileSizeHigh && !data.nFileSizeLow))
+        throw std::runtime_error("Import the client PVF first: Functions > Select client > Synchronize");
+}

@@ -4,7 +4,7 @@ from pathlib import Path
 from ctypes import wintypes as w
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from bootstrap import BUILD,sha256
-from big5_training_ui import FIXED_SHA256, ORIGINAL_SHA256
+from big5_training_ui import FIXED_SHA256, ORIGINAL_SHA256, guard_training_ui
 from gui_support import user,kernel,windows,children,pid_of,title,click,select_folder,wait_for,screenshot,log_text
 from test_login import external_test_key
 
@@ -19,7 +19,10 @@ def main():
  with (instance/'services.ini').open('w',encoding='utf-16') as f:manifest.write(f)
  # The first selection must replace a distinct file even when the supplied
  # source instance already uses the same PVF as the client.
- (game/'Script.pvf').write_bytes(b'previous instance PVF')
+ (game/'Script.pvf').write_bytes(b'')
+ # Only the marker is needed to enable the real overall-start control. There
+ # is deliberately no database here: the placeholder must be rejected first.
+ (instance/'data').mkdir();(instance/'data/auto.cnf').write_text('[auto]\nserver-uuid=file-only-fixture\n',encoding='ascii')
  for name in('privatekey.pem','publickey.pem'):shutil.copy2(source/'home/neople/game'/name,game/name)
  client=work/'client';client.mkdir();shutil.copy2(original/'Script.pvf',client/'Script.pvf')
  for name in('private_key.pem','publickey.pem'):shutil.copy2(original/name,client/name)
@@ -47,6 +50,12 @@ def main():
   user.PostMessageW(h,0x10,0,0);process.wait(timeout=15)
  try:
   h=start();m=open_features(h)
+  click(h,223)
+  wait_for(lambda:'操作失败：Import the client PVF first' in log_text(h),'empty PVF startup rejection',20)
+  wait_for(lambda:user.IsWindowEnabled(user.GetDlgItem(h,223)),'startup rejection finished',20)
+  assert not list((instance/'service-logs').glob('*.stdout.private.log'))
+  assert not (instance/'server.cnf').exists()
+  checks['empty_pvf_rejected_before_database_or_service_start']=True
   assert '未关联'in title(user.GetDlgItem(m,295))and'未关联'in title(user.GetDlgItem(m,296));checks['optional_without_client']=True
   assert not user.IsWindowEnabled(user.GetDlgItem(m,297))
   select(m,client)
@@ -93,8 +102,9 @@ def main():
    archive_member='home/neople/game/Script.pvf'
    with zipfile.ZipFile(repo/'resources/native.zip') as archive, archive.open(archive_member) as source_pvf, client_pvf.open('xb') as output:
     shutil.copyfileobj(source_pvf,output)
-   with zipfile.ZipFile(gui.parent/'resources/native.zip') as archive, archive.open(archive_member) as source_pvf, instance_pvf.open('wb') as output:
-    shutil.copyfileobj(source_pvf,output)
+   with zipfile.ZipFile(gui.parent/'resources/native.zip') as archive:
+    assert archive.read(archive_member)==b'', 'Package contains a playable default PVF'
+   instance_pvf.write_bytes(guard_training_ui(client_pvf.read_bytes()))
    assert sha256(client_pvf)==ORIGINAL_SHA256 and sha256(instance_pvf)==FIXED_SHA256
    shutil.copy2(client/'private_key.pem',repair_client/'private_key.pem')
    m=open_features(h)

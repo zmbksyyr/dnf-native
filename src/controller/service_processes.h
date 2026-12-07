@@ -351,6 +351,7 @@ static bool adopt_robot_service(Service &service, HANDLE job, const std::wstring
 static void start_service(Service &service, const std::wstring &instance, HANDLE job) try {
     refresh_service(service);
     if (service.process) return;
+    if(service.name==L"game" || service.external) require_game_pvf(instance);
     service.stopping = false;
     service.normal_stop = false;
     if (service.external) {

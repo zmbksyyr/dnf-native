@@ -9,7 +9,6 @@ import shutil
 import zipfile
 
 from bootstrap import external_output, sha256, BUILD
-from big5_training_ui import ORIGINAL_SHA256, guard_training_ui
 from resource_baseline import RESOURCES, verify_baseline, elf_dependencies
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +44,6 @@ def main():
     files = {ini["file" + str(n)]["path"]: ini["file" + str(n)]["sha256"]
              for n in range(ini.getint("resources", "count"))}
     dependencies = {"i686": {}, "x86_64": {}}
-    guarded_pvf = None
     with zipfile.ZipFile(source / "native.zip") as archive:
         if archive.read("home/neople/game/publickey.pem") != (ROOT / "resources/login/publickey.pem").read_bytes():
             raise ValueError("Server default public key differs from the launcher key pair")
@@ -55,8 +53,6 @@ def main():
             data = archive.read(name)
             if hashlib.sha256(data).hexdigest() != expected:
                 raise ValueError("Native member hash differs: " + name)
-            if name == GAME_PVF and expected == ORIGINAL_SHA256:
-                guarded_pvf = guard_training_ui(data)
             if data.startswith(b"\x7fELF"):
                 dependencies["x86_64" if data[4] == 2 else "i686"][name] = elf_dependencies(data)
         for helper, entry in [("frida_item_reset.js", "dp2/df_game_r.js"),
@@ -105,17 +101,13 @@ def main():
     shutil.copy2(gui / "runtime/mysql-control.exe", resources / "mysql-control.exe")
     for arch, label in [("i686", "x86"), ("x86_64", "x64")]:
         shutil.copy2(hosts / arch / "dnf-host.exe", resources / ("dnf-host-" + label + ".exe"))
-    if guarded_pvf is None:
-        shutil.copy2(source / "native.zip", resources / "native.zip")
-        guarded_sha256 = files.get(GAME_PVF)
-    else:
-        guarded_sha256 = hashlib.sha256(guarded_pvf).hexdigest()
-        with zipfile.ZipFile(source / "native.zip") as original, zipfile.ZipFile(resources / "native.zip", "x") as delivered:
-            for member in original.infolist():
-                payload = guarded_pvf if member.filename == GAME_PVF else original.read(member)
-                delivered.writestr(member, payload)
-        section, = [name for name in ini.sections() if ini[name].get("path") == GAME_PVF]
-        ini[section]["sha256"] = guarded_sha256
+    # Keep the resource path and instance extraction unchanged. The client
+    # synchronization flow supplies the user's real PVF after creation.
+    with zipfile.ZipFile(source / "native.zip") as original, zipfile.ZipFile(resources / "native.zip", "x") as delivered:
+        for member in original.infolist():
+            delivered.writestr(member, b"" if member.filename == GAME_PVF else original.read(member))
+    section, = [name for name in ini.sections() if ini[name].get("path") == GAME_PVF]
+    ini[section]["sha256"] = hashlib.sha256(b"").hexdigest()
     shutil.copy2(source / "mysql.zip", resources / "mysql.zip")
     shutil.copy2(login / "DNFLogin.exe", resources / "DNFLogin.exe")
     shutil.copy2(robot / "robot.exe", resources / "robot.exe")
@@ -125,7 +117,8 @@ def main():
     with (resources / "resources.ini").open("w", encoding="utf-16") as stream:
         ini.write(stream)
     record = {"baseline": baseline["files"], "elf_dependency_closure": closure,
-              "game_pvf": {"original_sha256": files.get(GAME_PVF), "packaged_sha256": guarded_sha256},
+              "game_pvf": {"placeholder": True, "packaged_bytes": 0,
+                           "packaged_sha256": hashlib.sha256(b"").hexdigest()},
               "package_files": {p.relative_to(output).as_posix(): sha256(p) for p in output.rglob("*") if p.is_file()},
               "builder_sha256": sha256(Path(__file__)),
               "scope": "Current source builds and pinned resource identity/dependencies; runtime checks recorded separately."}

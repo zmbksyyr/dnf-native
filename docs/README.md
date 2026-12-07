@@ -6,11 +6,13 @@
 
 当前采用 **GUI + ZIP 资源 + 独立实例目录**，包体积没有上限。旧单文件 MySQL、CAB 和 210 MB 限制属于历史交付形态。
 
-当前发布为 **3.0**：自动识别 PVF 的 GBK／BIG5 脚本编码，新实例提供公开默认 `game / uu5!^%jg` 数据库连接，玩家通过登录器注册游戏账号；附带独立简单登录器及当前密钥对导出按钮，源码随仓库管理，服务端默认公钥与其配对；沿用缺失视觉模板和共享宠物编号修复。正式发布目录为 `../DNF-Native-3.0/`，根层仅主程序与 `resources/`，登录器位于 `resources/DNFLogin.exe`。此前 ZIP 与校验文件是旧发布快照，按最新规则默认不再生成压缩包。运行 `DNF-Native.exe`；使用与升级步骤见下文。两份 PVF 的原版初始化、正常停服和新实例工作流已通过；用户已确认现有业务验证通过。自动回归范围和历史排查过程见[验证记录](validation.md)。
+**3.0.4** 的发布目录为 `../DNF-Native-3.0.4/`。包中仅保留空 `Script.pvf` 占位文件，新实例通过“功能 → 选择客户端”导入玩家自己的 PVF；客户端修复与拍卖分类回退继续可用。
 
-**3.0.1** 修复原装 BIG5 PVF 的鬼剑士通关重进闪退，发行目录为 `../DNF-Native-3.0.1/`。修复版在 `drawCustomUI_Swordman` 中检查可选的训练场界面函数是否存在，再调用它。新实例随包使用修复版。 [补丁生成器](../tools/big5_training_ui.py)
+**3.0 基础功能**：自动识别 PVF 的 GBK／BIG5 脚本编码，新实例提供公开默认 `game / uu5!^%jg` 数据库连接，玩家通过登录器注册游戏账号；附带独立简单登录器及当前密钥对导出按钮，源码随仓库管理，服务端默认公钥与其配对；沿用缺失视觉模板和共享宠物编号修复。发布目录根层仅主程序与 `resources/`，登录器位于 `resources/DNFLogin.exe`。运行 `DNF-Native.exe`；使用与升级步骤见下文。两份 PVF 的原版初始化、正常停服和新实例工作流已有验证，自动回归范围和历史排查过程见[验证记录](validation.md)。
 
-在 Native 的「功能 → 选择客户端」中选择台服客户端目录，沿用现有的 PVF 和密钥同步。「修复客户端 PVF」与「重新同步」并列，检测到受影响的原装 BIG5 `Script.pvf` 时才启用。退出游戏后点击修复，工具会把原文件备份为客户端目录下的 `Script.pvf.before-*`，再写入随包提供的修复版。若旧实例仍使用原版，停服后点击「重新同步」，将修复版导入实例。自定义 PVF 可以在原回调中合入同样的函数检查。
+**3.0.1** 修复原装 BIG5 PVF 的鬼剑士通关重进闪退。修复版在 `drawCustomUI_Swordman` 中检查可选的训练场界面函数是否存在，再调用它。当前发布包仅在 `home/neople/game/Script.pvf` 保留 0 字节占位文件；首次使用须选择客户端导入实际 PVF。 [补丁生成器](../tools/big5_training_ui.py)
+
+在 Native 的「功能 → 选择客户端」中选择台服客户端目录，沿用现有的 PVF 和密钥同步。「修复客户端 PVF」与「重新同步」并列，检测到受影响的原装 BIG5 `Script.pvf` 时才启用。退出游戏后点击修复，工具直接基于该文件生成修复版并核对完整哈希，原文件备份为客户端目录下的 `Script.pvf.before-*`。若实例仍使用原版，停服后点击「重新同步」，将修复版导入实例。自定义 PVF 可以在原回调中合入同样的函数检查。
 
 ## 仓库目录
 
@@ -169,7 +171,7 @@ python -B tools/build_instance_package.py --output ../x/dnf-native-output/packag
     DNF_GM.exe
 ```
 
-将整个目录复制到目标机器后打开 `DNF-Native.exe`。点击顶部“+”，选择新建或空目录；GUI 校验资源、解压程序、安全初始化数据库、导入并逐字节核对应用种子，完成后自动选中该实例。损坏资源和非空目标目录会拒绝；失败现场带 `instance.pending` 保留供诊断。
+将整个目录复制到目标机器后打开 `DNF-Native.exe`。点击顶部“+”，选择新建或空目录；GUI 校验资源、解压程序、安全初始化数据库、导入并逐字节核对应用种子，完成后自动选中该实例。随后在“功能 → 选择客户端”导入匹配的 PVF 与密钥；发布包的 `Script.pvf` 是空占位文件，导入前整体启动会拒绝。损坏资源和非空目标目录会拒绝；失败现场带 `instance.pending` 保留供诊断。
 
 GM 随正式包放在 `resources/DNF_GM.exe`，独立打开使用，不作为服务启动或停止。
 主界面“打开 GM”直接启动它，仍使用 GM 自己的连接配置。
@@ -297,7 +299,7 @@ python -B tests/test_auction_runtime.py
 python -B tests/test_auction_guard.py
 python -B tests/test_gui_auction.py --gui ../x/dnf-native-output/package/DNF-Native.exe --instance <已停止的测试实例>
 python -B tests/test_resource_encodings.py --package ../x/dnf-native-output/package
-python -B tests/test_instance_workflow.py --gui ../x/dnf-native-output/package/DNF-Native.exe
+python -B tests/test_instance_workflow.py --gui ../x/dnf-native-output/package/DNF-Native.exe --pvf <测试用PVF路径>
 ```
 
 PVF 模板专项通过原 loader、全局构造和装备函数，检查有效/缺失模板交替时的层号、变体、视觉清理及必需层号拒绝；这是函数语义验证，不能代替完整启动。后两项分别验证实际字符编码转换，以及真实 Win32 双实例生命周期、辅助服务协议和 game/DP2/Frida 启停。Lua/Frida 专项以自写夹具的退出码 42 验证接口；自然启动由实例工作流及就绪专项覆盖。GUI 测试需要可交互 Windows 桌面和空闲的服务端口，会在 `../x/dnf-native-output/probes/` 创建独立实例。其他测试所需输入及本轮实际执行结果见[验证记录](validation.md)。

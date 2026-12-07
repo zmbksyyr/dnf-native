@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import time
 import traceback
@@ -30,8 +31,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gui", type=Path, required=True)
+    parser.add_argument("--pvf", type=Path, required=True, help="Read-only PVF input for the game startup check")
     args = parser.parse_args()
     gui = args.gui.resolve(strict=True)
+    pvf = args.pvf.resolve(strict=True)
     resources = gui.parent / "resources"
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     probe = BUILD / "probes" / stamp / "instance-workflow"
@@ -105,6 +108,7 @@ def main():
             names = z.namelist()
             assert "home/neople/game/df_game_r" in names
             assert "home/neople/game/Script.pvf" in names
+            assert z.read("home/neople/game/Script.pvf") == b""
             assert "dp2/frida/frida.so" in names
             assert not any("/dracut/" in n or "/gdb/" in n or n.endswith((".pyc", ".pyo")) for n in names)
             assert z.testzip() is None
@@ -132,6 +136,14 @@ def main():
         assert not (first / "i686").exists() and not (first / "x86_64").exists()
         assert (first / "home/neople/game/df_game_r").is_file()
         assert (first / "home/neople/game/Script.pvf").is_file()
+        assert (first / "home/neople/game/Script.pvf").stat().st_size == 0
+        # Starting a fresh instance must reject the placeholder before any
+        # database or game process is launched. PVF is supplied by the user.
+        click(window, 223)
+        wait_for(lambda: "操作失败：Import the client PVF first" in log_text(window), "empty PVF startup rejection", 30)
+        wait_for(lambda: user.IsWindowEnabled(user.GetDlgItem(window,223)), "startup rejection finished", 30)
+        assert not list((first / "service-logs").glob("*.stdout.private.log"))
+        checks["empty_pvf_rejected_before_service_start"] = True
         assert (first / "home/neople/stun").is_dir()
         assert (first / "lib/ld-2.17.so").is_file()
         assert (first / "lib64").is_dir()
@@ -198,6 +210,7 @@ def main():
         checks["shared_resources_unchanged"] = True
         record["first_instance"] = str(first)
         choose(first)
+        shutil.copy2(pvf, first / "home/neople/game/Script.pvf")
         click(window, 111); ready(window, "数据库 SQL 检查通过")
         # Use the instance's actual startup order; visual grouping has its own order.
         import configparser
