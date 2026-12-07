@@ -95,6 +95,32 @@ TESTS: dict[str, tuple[str, list[str]]] = {
     "test_zero_pages.py": ("build", []),
 }
 
+REQUIRED: dict[str, list[str]] = {
+    "test_auction_catalog.py": ['gui-build', 'reference-zip', 'pvf', 'output'],
+    "test_bridge.py": ['db-config'],
+    "test_gui_auction.py": ['instance', 'gui'],
+    "test_gui_client.py": ['gui', 'source-instance', 'client'],
+    "test_gui_gameplay.py": ['instance', 'gui'],
+    "test_gui_interactions.py": ['gui', 'instance'],
+    "test_gui_keyboard.py": ['gui', 'instance'],
+    "test_gui_layout.py": ['gui', 'instance'],
+    "test_gui_logs.py": ['instance', 'gui'],
+    "test_gui_long_path.py": ['gui'],
+    "test_gui_maintenance.py": ['instance', 'gui'],
+    "test_gui_metrics.py": ['gui', 'instance'],
+    "test_gui_metrics_sample.py": ['gui-build-dir'],
+    "test_gui_plugins.py": ['source-instance'],
+    "test_gui_readiness.py": ['instance', 'gui'],
+    "test_gui_robot.py": ['gui', 'instance'],
+    "test_gui_services.py": ['instance'],
+    "test_instance_workflow.py": ['gui', 'pvf'],
+    "test_linux_pvf.py": ['game', 'pvf', 'encoding', 'module', 'fixture'],
+    "test_mysql_maintenance.py": ['exe', 'database-source'],
+    "test_resource_encodings.py": ['package'],
+    "test_service_shutdown.py": ['instance', 'gui'],
+    "test_timezone.py": ['output'],
+}
+
 GROUPS = ("build", "host", "gui", "package", "db")
 AUTO_GROUPS = ("build", "host")
 
@@ -125,8 +151,11 @@ def select(group: str, run_db: bool) -> list[str]:
     return [name for name, (g, _) in TESTS.items() if g in wanted]
 
 
-def check_ready(group: str, options: dict[str, str]) -> str | None:
-    """Return a skip reason, or None when the group can run."""
+def check_ready(name: str, group: str, options: dict[str, str]) -> str | None:
+    """Return a skip reason, or None when the test can run."""
+    missing = [f"--{key}" for key in REQUIRED.get(name, []) if key not in options]
+    if missing:
+        return "缺少必填参数 " + " ".join(missing)
     build, _ = _build_paths()
     host = build / "x86_64" / "dnf-host.exe"
     if group in ("build", "host", "gui", "package") and not host.is_file():
@@ -164,6 +193,13 @@ def selftest() -> int:
     argv = build_argv("test_gui_gameplay.py", {"gui": "g.exe", "instance": "i"})
     if argv[-4:] != ["--gui", "g.exe", "--instance", "i"]:
         problems.append(f"参数转发异常：{argv}")
+    for name, keys in REQUIRED.items():
+        if name not in TESTS:
+            problems.append(f"REQUIRED 含未登记用例：{name}")
+            continue
+        for key in keys:
+            if key not in TESTS[name][1]:
+                problems.append(f"{name}: 必填参数 --{key} 不在可接受列表")
     argv = build_argv("test_vm.py", {"gui": "g.exe"})
     if len(argv) != 3:
         problems.append(f"不应转发未声明的参数：{argv}")
@@ -212,7 +248,7 @@ def main() -> int:
     skipped: list[tuple[str, str]] = []
     for name in selected:
         group = TESTS[name][0]
-        reason = check_ready(group, options)
+        reason = check_ready(name, group, options)
         if reason:
             skipped.append((name, reason))
             continue
