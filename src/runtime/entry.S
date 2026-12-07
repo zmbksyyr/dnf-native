@@ -54,6 +54,8 @@ _nr_sysinfo_gateway:
     je 2f
     cmpl $224, %eax
     je 2f
+    cmpl $43, %eax
+    je 2f
     cmpl $4, %eax
     je 2f
     cmpl $3, %eax

@@ -136,6 +136,19 @@ int nr_memory(uintptr_t address, uintptr_t bytes, int write) {
     return valid;
 }
 
+static intptr_t process_times(uintptr_t address) {
+    if (address) {
+        if (!nr_memory(address, 4 * sizeof(uintptr_t), 1)) return -14;
+        FILETIME created, ended, kernel, user;
+        if (!GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user)) return -5;
+        uint64_t k = ((uint64_t)kernel.dwHighDateTime << 32) | kernel.dwLowDateTime;
+        uint64_t u = ((uint64_t)user.dwHighDateTime << 32) | user.dwLowDateTime;
+        uintptr_t values[] = {(uintptr_t)(u / 100000), (uintptr_t)(k / 100000), 0, 0};
+        memcpy((void *)address, values, sizeof(values));
+    }
+    return (intptr_t)(GetTickCount64() / 10);
+}
+
 #ifndef _WIN64
 uintptr_t nr_sysinfo_pc;
 
@@ -148,6 +161,7 @@ uint64_t nr_fast_syscall(uintptr_t number, uintptr_t argument, uintptr_t bytes, 
     uint32_t result;
     if (number == 20) result = GetCurrentProcessId();
     else if (number == 224) result = thread->tid;
+    else if (number == 43) result = (uint32_t)process_times(argument);
     else if (number == 13 && !argument) {
         FILETIME time;
         GetSystemTimeAsFileTime(&time);
@@ -262,18 +276,7 @@ static intptr_t dispatch_inner(uintptr_t number, const uintptr_t args[6], uintpt
         uintptr_t values[] = {(uintptr_t)(ticks / frequency), (uintptr_t)(ticks % frequency * 1000000000 / frequency)};
         memcpy((void *)b, values, sizeof(values)); return 0;
     }
-    if (number == SYS_TIMES) {
-        if (a) {
-            if (!nr_memory(a, 4 * sizeof(uintptr_t), 1)) return -14;
-            FILETIME created, ended, kernel, user;
-            if (!GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user)) return -5;
-            uint64_t k = ((uint64_t)kernel.dwHighDateTime << 32) | kernel.dwLowDateTime;
-            uint64_t u = ((uint64_t)user.dwHighDateTime << 32) | user.dwLowDateTime;
-            uintptr_t values[] = {(uintptr_t)(u / 100000), (uintptr_t)(k / 100000), 0, 0};
-            memcpy((void *)a, values, sizeof(values));
-        }
-        return (intptr_t)(GetTickCount64() / 10);
-    }
+    if (number == SYS_TIMES) return process_times(a);
     if (number == SYS_NANOSLEEP) {
         if (!nr_memory(a, 2 * sizeof(uintptr_t), 0)) return -14;
         intptr_t input[2]; memcpy(input, (const void *)a, sizeof(input));
@@ -749,7 +752,7 @@ int nr_run(NrRun *run) {
             fputs("original sysinfo gateway identity mismatch\n", stderr); return 1;
         }
         nr_sysinfo_pc = pc;
-        fprintf(stderr, "direct sysinfo sha256=%s pc=0x%llx original=cd80c3 queries=time-null,getpid,gettid,file-write\n",
+        fprintf(stderr, "direct sysinfo sha256=%s pc=0x%llx original=cd80c3 queries=time-null,getpid,gettid,file-write,times\n",
                 loader->sha256, (unsigned long long)pc);
     }
 #endif
@@ -794,7 +797,10 @@ int nr_run(NrRun *run) {
     MMRESULT timer = timeBeginPeriod(1);
     if (timer != TIMERR_NOERROR)
         fprintf(stderr, "1ms timer resolution unavailable: %u\n", (unsigned)timer);
-    HANDLE thread = CreateThread(NULL, 16 * 1024 * 1024, start_guest, run, 0, NULL);
+    /* Reserve the host stack limit. Windows commits its pages as the thread
+       uses them; the guest stack has its own allocation. */
+    HANDLE thread = CreateThread(NULL, 16 * 1024 * 1024, start_guest, run,
+                                 STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
     if (!thread) {
         if (timer == TIMERR_NOERROR) timeEndPeriod(1);
         return 1;

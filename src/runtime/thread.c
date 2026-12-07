@@ -273,7 +273,8 @@ int nr_threads(NrRun *run, uintptr_t number, const uintptr_t args[6], CONTEXT *c
         InterlockedExchange(&child->allocated, 0); *result = -14; return 1;
     }
     DWORD tid;
-    child->handle = CreateThread(NULL, 1024 * 1024, child_entry, child, CREATE_SUSPENDED, &tid);
+    child->handle = CreateThread(NULL, 1024 * 1024, child_entry, child,
+                                 CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, &tid);
     if (!child->handle) { InterlockedExchange(&child->allocated, 0); *result = -11; return 1; }
     child->tid = tid;
     memcpy((void *)args[2], &tid, 4);

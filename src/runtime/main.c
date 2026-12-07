@@ -87,6 +87,7 @@ int wmain(int argc, wchar_t **argv) {
                     nr_elf_close(&run.interpreter); nr_elf_close(elf); return 1;
                 }
                 nr_log_image(&run.interpreter, (const char *)elf->file + elf->programs[i].offset);
+                nr_elf_retain_headers(&run.interpreter);
                 break;
             }
         }
@@ -107,6 +108,7 @@ int wmain(int argc, wchar_t **argv) {
             if (!(run.argv[i] = utf8(argv[i + 4]))) return 1;
         }
         nr_log_image(elf, run.argv[0]);
+        nr_elf_retain_headers(elf);
         int status = nr_run(&run);
         for (int i = 0; i < run.argc; ++i) free(run.argv[i]);
         free(run.argv);

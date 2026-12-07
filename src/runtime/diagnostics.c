@@ -21,11 +21,11 @@ static int bounded(const NrElf *elf, uint64_t at, uint64_t bytes) {
     return at <= elf->file_size && bytes <= elf->file_size - at;
 }
 
-static const char *symbol_at(const NrElf *elf, uintptr_t pc, uintptr_t *displacement) {
+static const char *symbol_at(const NrElf *elf, const unsigned char *source, uintptr_t pc, uintptr_t *displacement) {
     const NrElfHeader *h = elf->header;
     if (!h || pc < elf->bias || h->shentsize != sizeof(NrElfSection) ||
         !bounded(elf, h->shoff, (uint64_t)h->shnum * sizeof(NrElfSection))) return NULL;
-    const NrElfSection *sections = (const NrElfSection *)(elf->file + h->shoff);
+    const NrElfSection *sections = (const NrElfSection *)(source + h->shoff);
     const char *best = NULL;
     uintptr_t distance = UINTPTR_MAX, relative = pc - elf->bias;
     for (unsigned i = 0; i < h->shnum; ++i) {
@@ -36,11 +36,11 @@ static const char *symbol_at(const NrElf *elf, uintptr_t pc, uintptr_t *displace
         if (!bounded(elf, strings->offset, strings->size)) continue;
         for (uint64_t at = 0; at + sizeof(NrSymbol) <= s->size; at += sizeof(NrSymbol)) {
             NrSymbol symbol;
-            memcpy(&symbol, elf->file + s->offset + at, sizeof(symbol));
+            memcpy(&symbol, source + s->offset + at, sizeof(symbol));
             if ((symbol.info & 15) != 2 || !symbol.section || !symbol.size ||
                 relative < symbol.value || relative - symbol.value >= symbol.size ||
                 relative - symbol.value >= distance || symbol.name >= strings->size) continue;
-            const char *name = (const char *)elf->file + strings->offset + symbol.name;
+            const char *name = (const char *)source + strings->offset + symbol.name;
             if (!memchr(name, 0, (size_t)(strings->size - symbol.name))) continue;
             best = name; distance = relative - (uintptr_t)symbol.value;
         }
@@ -78,9 +78,11 @@ static void location(NrRun *run, uintptr_t pc) {
     if (elf) {
         fprintf(stderr, " sha256=%s elf_pc=0x%llx", elf->sha256, (unsigned long long)(pc - elf->bias));
         uintptr_t offset;
-        const char *symbol = symbol_at(elf, pc, &offset);
+        unsigned char *source = MapViewOfFile(elf->file_section, FILE_MAP_READ, 0, 0, 0);
+        const char *symbol = source ? symbol_at(elf, source, pc, &offset) : NULL;
         if (symbol) fprintf(stderr, " symbol=%s+0x%llx", symbol, (unsigned long long)offset);
         else fputs(" symbol=[unavailable]", stderr);
+        if (source) UnmapViewOfFile(source);
     }
 }
 

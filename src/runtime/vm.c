@@ -144,25 +144,33 @@ static intptr_t mapping(NrRun *run, const uintptr_t args[6]) {
         if (!v) return -38;
         if (v->section) return -38;
         if (!(flags & 0x20) && (!v->image.file || fd >= NR_FD_SLOTS || !run->files[fd] || !v->source)) return -38;
+        unsigned char *view = NULL;
+        size_t delta = (size_t)(offset & 65535), bytes = 0;
         if (!(flags & 0x20)) {
             BY_HANDLE_FILE_INFORMATION a, b;
             if (!GetFileInformationByHandle(v->source, &a) || !GetFileInformationByHandle(run->files[fd], &b) ||
                 a.dwVolumeSerialNumber != b.dwVolumeSerialNumber || a.nFileIndexHigh != b.nFileIndexHigh || a.nFileIndexLow != b.nFileIndexLow)
                 return -38;
             if (offset >= v->image.file_size) return -38;
-        }
-        if (!VirtualAlloc((void *)address, length, MEM_COMMIT, PAGE_READWRITE)) return -12;
-        DWORD old;
-        if (!VirtualProtect((void *)address, length, PAGE_READWRITE, &old)) return -13;
-        memset((void *)address, 0, length);
-        if (!(flags & 0x20)) {
-            size_t bytes = v->image.file_size - (size_t)offset;
+            bytes = v->image.file_size - (size_t)offset;
             if (bytes > length) bytes = length;
-            memcpy((void *)address, v->image.file + offset, bytes);
+            uint64_t aligned = offset - delta;
+            view = MapViewOfFile(v->image.file_section, FILE_MAP_READ,
+                                 (DWORD)(aligned >> 32), (DWORD)aligned, delta + bytes);
+            if (!view) return -12;
         }
-        if (!VirtualProtect((void *)address, length, protect(args[2]), &old)) return -13;
-        mark_pages(v, address, length, 1);
-        return (intptr_t)address;
+        DWORD old;
+        intptr_t result = (intptr_t)address;
+        if (!VirtualAlloc((void *)address, length, MEM_COMMIT, PAGE_READWRITE)) result = -12;
+        else if (!VirtualProtect((void *)address, length, PAGE_READWRITE, &old)) result = -13;
+        else {
+            if (view) memcpy((void *)address, view + delta, bytes);
+            memset((void *)(address + bytes), 0, length - bytes);
+            if (!VirtualProtect((void *)address, length, protect(args[2]), &old)) result = -13;
+            else mark_pages(v, address, length, 1);
+        }
+        if (view) UnmapViewOfFile(view);
+        return result;
     }
     unsigned slot = run->vm_count;
     for (unsigned i = 0; i < run->vm_count; ++i) if (!run->vm[i].base) { slot = i; break; }
@@ -288,6 +296,7 @@ static intptr_t mapping(NrRun *run, const uintptr_t args[6]) {
     fprintf(stderr, "ELF dependency private snapshot sha256=%s base=0x%llx bytes=%zu\n", v->image.sha256,
             (unsigned long long)(uintptr_t)v->base, v->size);
     nr_log_image(&v->image, v->path ? v->path : "[dependency]");
+    nr_elf_retain_headers(&v->image);
     return (intptr_t)v->base;
 }
 

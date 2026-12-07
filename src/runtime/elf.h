@@ -52,8 +52,9 @@ typedef struct NrCodePage {
 } NrCodePage;
 
 typedef struct {
+    /* Full source view during loading, header/PHDR/PT_INTERP prefix at runtime. */
     unsigned char *file;
-    HANDLE file_handle;
+    HANDLE file_handle, file_section;
     size_t file_size;
     NrElfHeader *header;
     NrElfProgram *programs;
@@ -70,6 +71,7 @@ typedef struct {
 
 int nr_elf_open(NrElf *elf, const wchar_t *path, const char *expected_hash, int require_entry, const char **error);
 int nr_elf_map(NrElf *elf, const char **error);
+void nr_elf_retain_headers(NrElf *elf);
 void nr_elf_close(NrElf *elf);
 int nr_adapt(NrElf *elf, const char **error);
 int nr_service_adapt(NrElf *elf, const char **error);

@@ -81,10 +81,9 @@ int nr_elf_open(NrElf *elf, const wchar_t *path, const char *expected_hash, int 
     /* Keep immutable input bytes in a shared, read-only file view instead of
        a second private heap copy in every service process. Retaining the
        read-only handle also prevents writes while the ELF is in use. */
-    HANDLE section = CreateFileMappingW(input, NULL, PAGE_READONLY, 0, 0, NULL);
-    if (!section) goto fail;
-    elf->file = MapViewOfFile(section, FILE_MAP_READ, 0, 0, 0);
-    CloseHandle(section);
+    elf->file_section = CreateFileMappingW(input, NULL, PAGE_READONLY, 0, 0, NULL);
+    if (!elf->file_section) goto fail;
+    elf->file = MapViewOfFile(elf->file_section, FILE_MAP_READ, 0, 0, 0);
     if (!elf->file) goto fail;
     elf->file_handle = input;
     input = INVALID_HANDLE_VALUE;
@@ -203,6 +202,25 @@ fail:
     return 0;
 }
 
+void nr_elf_retain_headers(NrElf *elf) {
+    /* Execution and procfs need only the validated headers and interpreter
+       path. MAP_FIXED and crash symbols open their own immutable source views. */
+    size_t end = (size_t)elf->header->phoff + elf->header->phnum * sizeof(NrElfProgram);
+    if (end < sizeof(NrElfHeader)) end = sizeof(NrElfHeader);
+    for (unsigned i = 0; i < elf->header->phnum; ++i) {
+        const NrElfProgram *p = &elf->programs[i];
+        if (p->type == NR_PT_INTERP && p->offset + p->filesz > end)
+            end = (size_t)(p->offset + p->filesz);
+    }
+    if (end >= elf->file_size) return;
+    unsigned char *headers = MapViewOfFile(elf->file_section, FILE_MAP_READ, 0, 0, end);
+    if (!headers) return; /* The existing complete view remains usable. */
+    UnmapViewOfFile(elf->file);
+    elf->file = headers;
+    elf->header = (NrElfHeader *)headers;
+    elf->programs = (NrElfProgram *)(headers + elf->header->phoff);
+}
+
 void nr_elf_close(NrElf *elf) {
     while (elf->tls_pages) {
         NrCodePage *next = elf->tls_pages->next;
@@ -211,6 +229,7 @@ void nr_elf_close(NrElf *elf) {
     }
     if (elf->allocation) VirtualFree(elf->allocation, 0, MEM_RELEASE);
     if (elf->file) UnmapViewOfFile(elf->file);
+    if (elf->file_section) CloseHandle(elf->file_section);
     if (elf->file_handle) CloseHandle(elf->file_handle);
     if (elf->traps) HeapFree(GetProcessHeap(), 0, elf->traps);
     memset(elf, 0, sizeof(*elf));

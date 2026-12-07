@@ -146,6 +146,16 @@ static int main_test(void) {
         unsigned before=(unsigned)raw(13,0,0,0,0),actual=query(13,0),after=(unsigned)raw(13,0,0,0,0);
         CHECK(before<=actual && actual<=after);
     }
+    word times_before[4], times_actual[4], times_after[4];
+    word first_tick = raw(43,(word)times_before,0,0,0);
+    word actual_tick = checked_call(43,(word)times_actual,0,0);
+    word last_tick = raw(43,(word)times_after,0,0,0);
+    CHECK(actual_tick - first_tick <= last_tick - first_tick);
+    for (unsigned i=0;i<4;++i)
+        CHECK(times_before[i]<=times_actual[i] && times_actual[i]<=times_after[i]);
+    CHECK((int)checked_call(43,1,0,0)==-14);
+    word null_tick = checked_call(43,0,0,0);
+    CHECK(null_tick - last_tick <= (word)raw(43,0,0,0,0) - last_tick);
     /* A mutable TLS callback is not the sysinfo gateway, even for a known nr. */
     word target;
     __asm__ volatile("movl %%gs:16, %0":"=r"(target));
