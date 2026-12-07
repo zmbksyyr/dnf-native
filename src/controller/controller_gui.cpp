@@ -1,4 +1,4 @@
-﻿// Independent Win32 console for original ELF hosts and the official MySQL tools.
+// Independent Win32 console for original ELF hosts and the official MySQL tools.
 #include "service_processes.h"
 #include <ws2tcpip.h>
 #include <uxtheme.h>
@@ -1988,9 +1988,6 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 if(selected==1)chosen=choose_folder(window,L"选择本地实例目录",app->current);
                 else if(selected>=2000 && static_cast<size_t>(selected-2000)<app->recent_instances.size())chosen=app->recent_instances[selected-2000];
                 if (!chosen.empty()) { SetWindowTextW(app->path, chosen.c_str()); app->load(); }
-            } else if (id == FOLDER || id == LOGS) {
-                std::wstring path = full_path(window_text(app->path)) + (id == LOGS ? L"\\.mysql" : L"");
-                ShellExecuteW(window, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             } else if (id == BACKUP || id == RESTORE) {
                 auto target = choose_folder(window, id == BACKUP ? L"选择备份保存位置（将新建备份目录）" : L"选择要还原的备份目录", app->current);
                 if (target.empty()) return 0;
