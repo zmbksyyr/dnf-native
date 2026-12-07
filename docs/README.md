@@ -43,6 +43,7 @@
 | `resources/baseline.ini` | 统一目录的 v4 清单，含原生逐文件哈希和种子哈希 |
 | `resources/login/` | 用户授权公开的默认登录器密钥对 |
 | `resources/baseline.json` | 上述三个文件的大小、SHA-256、来源和验证边界 |
+| `resources/elf-profiles.ini` | 固定二进制与客户端 PVF 的身份、用途和能力声明；与 `src/elf_identity.h` 由 `tools/check_elf_profiles.py` 校验一致 |
 
 两个 ZIP 纳入仓库；native.zip 已按完整 Linux 目录树规整，不纳入自研宿主或 GUI 的历史 EXE。打包时校验基底身份、原生全部成员与 ELF 直接依赖，并用本轮构建的程序重新生成产品 `resources.ini`。目录迁移保留所有 ELF、库、资产和种子原字节，仅修改服务模板中的根路径；3.0 按用户授权仅将默认公钥改为与独立登录器配对，657 个成员中其余 656 个内容不变，原 ZIP 和清单可从父提交恢复。基底内嵌的两份自研插件辅助脚本还会与当前源码核对，避免源码变化后静默发布旧实现。
 

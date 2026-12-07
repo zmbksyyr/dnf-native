@@ -26,6 +26,11 @@ jobs:
       - name: MySQL 工具
         run: python -B tools/build_mysql.py
 
+      - name: ELF 身份声明
+        run: |
+          python -B tools/check_elf_profiles.py --selftest
+          python -B tools/check_elf_profiles.py
+
       # build 组不依赖 GUI、实例或数据库。
       - name: build 组测试
         run: python -B tools/test_all.py
