@@ -472,10 +472,10 @@ struct App {
             std::wstring out = (busy || service.out.empty()) ? latest_log(current + L"\\service-logs", service.name + L"-*.stdout.private.log") : service.out;
             std::wstring err = (busy || service.err.empty()) ? latest_log(current + L"\\service-logs", service.name + L"-*.stderr.private.log") : service.err;
             if (!out.empty()) sources.push_back({L"标准输出 · " + service.name, out});
-            if (!err.empty()) sources.push_back({L"标准错误 / 宿主诊断 · " + service.name, err});
+            if (!err.empty()) sources.push_back({kLogErrorLabel + service.name, err});
         }
         std::wstring mysql = session.log.empty() ? latest_log(current + L"\\.mysql", L"gui-*-server.private.log") : session.log;
-        if (!mysql.empty()) sources.push_back({L"MySQL 原生日志", mysql});
+        if (!mysql.empty()) sources.push_back({kLogMysqlLabel, mysql});
         sources.push_back({L"控制台操作", L""});
         // Keep a stable source order while the user is reading. New/rotated files are still discovered.
         if (!reset && sources.size() == log_sources.size()) {
@@ -1289,8 +1289,7 @@ static void draw_item(const DRAWITEMSTRUCT &item) {
         bool active=false;
         if (app->log_selected<app->log_sources.size()) {
             const auto &source=app->log_sources[app->log_selected];
-            active=item.CtlID==LOG_CONSOLE_TAB?source.path.empty():item.CtlID==LOG_MYSQL_TAB?source.label==L"MySQL \u539f\u751f\u65e5\u5fd7":
-                   item.CtlID==LOG_ERROR_TAB?source.label.find(L"\u6807\u51c6\u9519\u8bef")==0:!source.path.empty()&&source.label!=L"MySQL \u539f\u751f\u65e5\u5fd7"&&source.label.find(L"\u6807\u51c6\u9519\u8bef")!=0;
+            active=log_tab_of(source)==static_cast<LogTab>(item.CtlID-LOG_CONSOLE_TAB);
         }
         text_at(dc,area,window_text(item.hwndItem),active?RGB(39,93,241):RGB(112,132,162),active?app->strong_font:app->font,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
         if(active) {RECT line={area.left,area.bottom-app->px(2),area.right,area.bottom};HBRUSH brush=CreateSolidBrush(RGB(43,96,239));FillRect(dc,&line,brush);DeleteObject(brush);}
@@ -1917,13 +1916,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 return 0;
             }
             if(id>=LOG_CONSOLE_TAB && id<=LOG_MYSQL_TAB) {
-                auto matches=[&](const LogSource &source) {
-                    if(id==LOG_CONSOLE_TAB)return source.path.empty();
-                    if(id==LOG_MYSQL_TAB)return source.label==L"MySQL 原生日志";
-                    if(id==LOG_ERROR_TAB)return source.label.find(L"标准错误")==0;
-                    return !source.path.empty()&&source.label!=L"MySQL 原生日志"&&source.label.find(L"标准错误")!=0;
-                };
-                auto found=std::find_if(app->log_sources.begin(),app->log_sources.end(),matches);
+                LogTab tab=static_cast<LogTab>(id-LOG_CONSOLE_TAB);
+                auto found=std::find_if(app->log_sources.begin(),app->log_sources.end(),
+                                        [&](const LogSource &source){return log_tab_of(source)==tab;});
                 if(found!=app->log_sources.end()) {
                     app->log_selected=static_cast<size_t>(found-app->log_sources.begin());app->refresh_log(true);
                 } else app->notice(L"当前实例尚无这类日志");

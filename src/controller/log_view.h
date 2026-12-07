@@ -5,6 +5,20 @@
 
 struct LogSource { std::wstring label, path; ULONGLONG modified = 0; bool preferred = false; };
 
+// 日志页签的分类只有这一处：绘制（高亮）和点击（选中）以前各写一份字符串比较，
+// 新增日志类型时容易只改一边。
+enum LogTab { LOG_TAB_CONSOLE, LOG_TAB_SERVICE, LOG_TAB_ERROR, LOG_TAB_MYSQL };
+inline constexpr wchar_t kLogMysqlLabel[] = L"MySQL 原生日志";
+inline constexpr wchar_t kLogErrorLabelPrefix[] = L"标准错误";
+inline constexpr wchar_t kLogErrorLabel[] = L"标准错误 / 宿主诊断 · ";
+
+static LogTab log_tab_of(const LogSource &source) {
+    if (source.path.empty()) return LOG_TAB_CONSOLE;
+    if (source.label == kLogMysqlLabel) return LOG_TAB_MYSQL;
+    if (source.label.rfind(kLogErrorLabelPrefix, 0) == 0) return LOG_TAB_ERROR;
+    return LOG_TAB_SERVICE;
+}
+
 static ULONGLONG log_time(const FILETIME &time) {
     ULARGE_INTEGER value; value.LowPart = time.dwLowDateTime; value.HighPart = time.dwHighDateTime;
     return value.QuadPart;
