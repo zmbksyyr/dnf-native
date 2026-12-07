@@ -4,14 +4,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-static NrRun *active;
 static uintptr_t main_pc;
 #define CHECK(x) do { if(!(x)) { fprintf(stderr,"MARKET_METHOD failure line=%d\n",__LINE__); ExitProcess(112); } } while(0)
 typedef struct { uint32_t name,value,size; unsigned char info,other; uint16_t section; } Sym;
-static uintptr_t sym(const char *name) {
-    NrElf *e=&active->program; NrElfSection *s=(void *)(e->file+e->header->shoff);
+static uintptr_t sym(const NrElf *e, const unsigned char *source, const char *name) {
+    const NrElfSection *s = (const NrElfSection *)(source + e->header->shoff);
     for(unsigned i=0;i<e->header->shnum;++i) if(s[i].type==2) {
-        const Sym *v=(void *)(e->file+s[i].offset); const char *ns=(void *)(e->file+s[s[i].link].offset);
+        const Sym *v = (const Sym *)(source + s[i].offset);
+        const char *ns = (const char *)(source + s[s[i].link].offset);
         for(unsigned j=0;j<s[i].size/sizeof(*v);++j) if(!strcmp(ns+v[j].name,name)) return e->bias+v[j].value;
     }
     CHECK(0); return 0;
@@ -121,7 +121,11 @@ static int fixture_main(int argc,char **argv) {
     fflush(stdout); return 42;
 }
 void nr_probe_install(NrRun *run) {
-    active=run; main_pc=sym("main");
+    /* By nr_run the loader keeps only the original ELF headers mapped. */
+    const unsigned char *source = MapViewOfFile(run->program.file_section, FILE_MAP_READ, 0, 0, 0);
+    CHECK(source);
+    main_pc = sym(&run->program, source, "main");
+    CHECK(UnmapViewOfFile(source));
     CHECK(!memcmp((void *)main_pc,"\x8d\x4c\x24\x04\x83\xe4",6));
     DWORD a,b; CHECK(VirtualProtect((void *)main_pc,2,PAGE_EXECUTE_READWRITE,&a));
     memcpy((void *)main_pc,"\x0f\x0b",2); CHECK(VirtualProtect((void *)main_pc,2,a,&b));
