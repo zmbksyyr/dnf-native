@@ -6,8 +6,8 @@ runner makes those prerequisites explicit instead of silently failing:
 
 * ``build``   - needs ``tools/bootstrap.py`` + ``tools/build_all.py``
 * ``host``    - build, plus the host binaries (defaults to the build dir)
-* ``gui``     - build, a packaged GUI exe and a stopped test instance
-* ``package`` - build, a packaged release directory
+* ``gui``     - a packaged GUI exe and each script's declared prerequisites
+* ``package`` - a packaged release directory
 * ``db``      - needs explicitly supplied real database/client prerequisites
 
 Every test that accepts a forwarded option (``--gui``, ``--instance``, ...)
@@ -146,6 +146,8 @@ REQUIRED: dict[str, list[str]] = {
 
 GROUPS = ("build", "host", "gui", "package", "db")
 AUTO_GROUPS = ("build", "host")
+LOOSE_HOST_GROUPS = ("build", "host")
+DEFAULT_GUI_TESTS = {"test_gui_plugins.py", "test_gui_services.py"}
 
 
 def _build_paths() -> tuple[Path, Path]:
@@ -153,7 +155,7 @@ def _build_paths() -> tuple[Path, Path]:
     sys.path.insert(0, str(ROOT / "tools"))
     import bootstrap  # noqa: PLC0415 - intentional lazy import
 
-    return bootstrap.BUILD, bootstrap.OUTPUT
+    return bootstrap.BUILD, bootstrap.TOOLCHAIN
 
 
 def build_argv(name: str, options: dict[str, str | list[str]]) -> list[str]:
@@ -192,26 +194,58 @@ def select(group: str, run_db: bool) -> list[str]:
     return [name for name, (g, _) in TESTS.items() if g in wanted]
 
 
-def check_ready(name: str, group: str, options: dict[str, str]) -> str | None:
+def check_ready(name: str, group: str, options: dict[str, str | list[str]]) -> str | None:
     """Return a skip reason, or None when the test can run."""
     missing = [f"--{key}" for key in REQUIRED.get(name, []) if key not in options]
     if missing:
         return "missing required " + " ".join(missing)
-    build, _ = _build_paths()
+    build, toolchain = _build_paths()
     host = build / "x86_64" / "dnf-host.exe"
-    if group in ("build", "host", "gui", "package") and not host.is_file():
+    if group in LOOSE_HOST_GROUPS and not host.is_file():
         return (
             "missing build; run: python -B tools/bootstrap.py && "
             "python -B tools/build_all.py"
         )
     if group == "gui":
-        if "gui" not in options:
+        gui = options.get("gui")
+        if gui is None and name in DEFAULT_GUI_TESTS:
+            gui = str(build / "package" / "DNF-Native.exe")
+        if gui is None:
             return "missing --gui <packaged exe>"
-        if not Path(options["gui"]).is_file():
-            return f"--gui does not exist: {options['gui']}"
+        if not isinstance(gui, str) or not Path(gui).is_file():
+            return f"--gui does not exist: {gui}"
     if group == "package" and "package" not in options:
         return "missing --package <package dir>"
+    if name in ("test_gui_metrics.py", "test_resource_encodings.py"):
+        compiler = toolchain / "clang.exe"
+        if not compiler.is_file():
+            return f"missing compiler: {compiler}"
     return None
+
+
+def _selftest_packaged_prerequisites(problems: list[str]) -> None:
+    from unittest.mock import patch
+
+    build, toolchain = _build_paths()
+    gui = build / "package" / "DNF-Native.exe"
+    clang = toolchain / "clang.exe"
+
+    def expect(name, options, available, expected):
+        with patch.object(Path, "is_file", lambda path: path in available):
+            reason = check_ready(name, TESTS[name][0], options)
+        if reason != expected:
+            problems.append(f"{name}: expected {expected!r}, got {reason!r}")
+
+    for name, options in (("test_gui_services.py", {"instance": "fixture"}),
+                          ("test_gui_plugins.py", {"source-instance": "fixture"})):
+        expect(name, options, {gui}, None)
+        expect(name, options, set(), f"--gui does not exist: {gui}")
+
+    expect("test_gui_long_path.py", {"gui": str(gui)}, {gui}, None)
+    for name, options in (("test_gui_metrics.py", {"gui": str(gui), "instance": "fixture"}),
+                          ("test_resource_encodings.py", {"package": str(gui.parent)})):
+        expect(name, options, {gui}, f"missing compiler: {clang}")
+        expect(name, options, {gui, clang}, None)
 
 
 def selftest() -> int:
@@ -258,6 +292,7 @@ def selftest() -> int:
         problems.append("default all selection unexpectedly includes db tests")
     if check_ready("test_bridge.py", "db", {"db-config": "example.cnf"}) is not None:
         problems.append("db test with its required arguments is still skipped")
+    _selftest_packaged_prerequisites(problems)
     for name in TESTS:
         if not (TESTS_DIR / name).is_file():
             problems.append(f"missing file {name}")
