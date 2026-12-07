@@ -9,6 +9,17 @@ from bootstrap import sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = ROOT / "resources"
+LFS_POINTER = b"version https://git-lfs"
+
+
+def require_materialized(path):
+    """Fail with the real cause when Git LFS left a 130-byte pointer behind."""
+    with path.open("rb") as stream:
+        head = stream.read(len(LFS_POINTER))
+    if head == LFS_POINTER:
+        raise ValueError(
+            f"{path.name} is a Git LFS pointer, not the resource; run: git lfs pull"
+        )
 
 
 def verify_baseline(folder=RESOURCES):
@@ -17,6 +28,7 @@ def verify_baseline(folder=RESOURCES):
     for name in ("native.zip", "mysql.zip", "baseline.ini"):
         metadata = record["files"][name]
         path = folder / name
+        require_materialized(path)
         if path.stat().st_size != metadata["bytes"] or sha256(path) != metadata["sha256"]:
             raise ValueError("Resource baseline differs: " + name)
     return record
