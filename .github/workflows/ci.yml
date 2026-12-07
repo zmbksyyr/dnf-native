@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "governance/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Pinned LLVM-MinGW + zydis; downloads go to ../x, never into the repo.
+      - name: 工具链
+        run: python -B tools/bootstrap.py
+
+      - name: 双架构宿主
+        run: python -B tools/build.py
+
+      - name: MySQL 工具
+        run: python -B tools/build_mysql.py
+
+      # build 组不依赖 GUI、实例或数据库。
+      - name: build 组测试
+        run: python -B tools/test_all.py
