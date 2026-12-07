@@ -12,6 +12,7 @@ from bootstrap import TOOLCHAIN
 
 ROOT = Path(__file__).resolve().parents[1]
 BIN = TOOLCHAIN
+SHARED_HEADERS = [ROOT / "src/elf_identity.h", ROOT / "src/pvf_encoding_table.h"]
 
 
 def main():
@@ -58,7 +59,7 @@ def main():
     target = work / "runtime/mysql-control.exe"
     record = {"command": command, "output_bytes": output.stat().st_size, "output_sha256": sha256(output),
               "sources": {str(p.relative_to(ROOT)).replace("\\", "/"): sha256(p)
-                          for p in [source, manifest, private_key, categories, ROOT / "src/login/crypto.c", ROOT / "src/login/crypto.h", ROOT / "src/win32_files.h", ROOT / "src/game_levels.h", *sorted((ROOT / "src/controller").glob("*.h")), Path(__file__)]},
+                          for p in [source, manifest, private_key, categories, ROOT / "src/login/crypto.c", ROOT / "src/login/crypto.h", ROOT / "src/win32_files.h", ROOT / "src/game_levels.h", *SHARED_HEADERS, *sorted((ROOT / "src/controller").glob("*.h")), Path(__file__)]},
               "mysql_sha256": sha256(target), "mysql_build_receipt_sha256": sha256(mysql_dir / "build-receipt.json"),
               "scope": "Native database and ELF process GUI build; runtime regression receipts recorded separately."}
     (work / "build-receipt.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")

@@ -9,6 +9,7 @@ import subprocess
 from bootstrap import LOCAL, TOOLCHAIN, BUILD
 
 ROOT = Path(__file__).resolve().parents[1]
+SHARED_HEADERS = [ROOT / "src/elf_identity.h", ROOT / "src/pvf_encoding_table.h"]
 
 
 def main():
@@ -36,8 +37,9 @@ def main():
         subprocess.run(command, env=env, check=True, cwd=ROOT)
         record = {"arch": arch, "command": command,
                   "compiler_version": subprocess.check_output([str(compiler), "--version"], env=env, text=True),
-                  "sources": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest()
-                              for p in [*sorted((ROOT / "src/runtime").iterdir()), ROOT / "src/game_levels.h"] if p.is_file()},
+                  "sources": {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                              for p in [*sorted((ROOT / "src/runtime").iterdir()), ROOT / "src/game_levels.h",
+                                        *SHARED_HEADERS] if p.is_file()},
                   "decoder_commit": "a2278f1d254e492f6a6b39f6cb5d1f5d515659dc",
                   "output_sha256": hashlib.sha256(output.read_bytes()).hexdigest()}
         records.append(record)

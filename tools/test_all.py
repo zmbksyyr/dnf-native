@@ -8,7 +8,7 @@ runner makes those prerequisites explicit instead of silently failing:
 * ``host``    - build, plus the host binaries (defaults to the build dir)
 * ``gui``     - build, a packaged GUI exe and a stopped test instance
 * ``package`` - build, a packaged release directory
-* ``db``      - needs a real database/client; never runs automatically
+* ``db``      - needs explicitly supplied real database/client prerequisites
 
 Every test that accepts a forwarded option (``--gui``, ``--instance``, ...)
 gets it only when the option is supplied, so a missing prerequisite becomes a
@@ -30,11 +30,12 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS_DIR = ROOT / "tests"
 
 # name -> (group, options accepted by that script)
-TESTS: dict[str, tuple[str, list[str]]] = {
+TEST_SPECS: dict[str, tuple[str, list[str]]] = {
     "test_auction_catalog.py": ("db", ["expect-hash", "expect-item", "gui-build", "output", "pvf", "reference-zip"]),
     "test_auction_guard.py": ("build", []),
     "test_auction_runtime.py": ("build", []),
     "test_bridge.py": ("db", ["client", "db-config", "game-proxy", "host", "port"]),
+    "test_build_receipts.py": ("build", []),
     "test_channel.py": ("host", ["host", "port"]),
     "test_clone_parallel.py": ("host", ["hosts", "label", "linux-distro"]),
     "test_descriptors.py": ("host", ["hosts"]),
@@ -95,6 +96,23 @@ TESTS: dict[str, tuple[str, list[str]]] = {
     "test_zero_pages.py": ("build", []),
 }
 
+FLAG_OPTIONS = {
+    ("test_bridge.py", "game-proxy"),
+    ("test_files.py", "build-only"),
+    ("test_frida.py", "item-reset"),
+    ("test_futex.py", "robust"),
+    ("test_gui_client.py", "check-big5-repair"),
+    ("test_gui_plugins.py", "nosegneg"),
+    ("test_net_buffered.py", "buffered-reset"),
+    ("test_net_buffered.py", "probe-limits"),
+    ("test_net_closed.py", "buffered-reset"),
+}
+TESTS: dict[str, tuple[str, dict[str, str]]] = {
+    name: (group, {option: ("flag" if (name, option) in FLAG_OPTIONS else "value")
+                   for option in options})
+    for name, (group, options) in TEST_SPECS.items()
+}
+
 REQUIRED: dict[str, list[str]] = {
     "test_auction_catalog.py": ['gui-build', 'reference-zip', 'pvf', 'output'],
     "test_bridge.py": ['db-config'],
@@ -139,8 +157,22 @@ def build_argv(name: str, options: dict[str, str]) -> list[str]:
     argv = [sys.executable, "-B", str(TESTS_DIR / name)]
     for key, value in options.items():
         if key in accepted:
-            argv.extend([f"--{key}", value])
+            if accepted[key] == "flag":
+                enabled = parse_flag(value)
+                if enabled:
+                    argv.append(f"--{key}")
+            else:
+                argv.extend([f"--{key}", value])
     return argv
+
+
+def parse_flag(value: str) -> bool:
+    normalized = value.strip().lower()
+    if normalized in ("true", "1"):
+        return True
+    if normalized in ("false", "0"):
+        return False
+    raise ValueError("boolean flags accept only true, false, 1 or 0")
 
 
 def select(group: str, run_db: bool) -> list[str]:
@@ -172,8 +204,6 @@ def check_ready(name: str, group: str, options: dict[str, str]) -> str | None:
             return "missing --instance <stopped instance dir>"
     if group == "package" and "package" not in options:
         return "missing --package <package dir>"
-    if group == "db":
-        return "needs a real database/client; run manually per docs/README"
     return None
 
 
@@ -193,6 +223,14 @@ def selftest() -> int:
     argv = build_argv("test_gui_gameplay.py", {"gui": "g.exe", "instance": "i"})
     if argv[-4:] != ["--gui", "g.exe", "--instance", "i"]:
         problems.append(f"argv forwarding is wrong: {argv}")
+    enabled = build_argv("test_files.py", {"build-only": "true"})
+    disabled = build_argv("test_files.py", {"build-only": "0"})
+    if enabled[-1:] != ["--build-only"] or len(disabled) != 3:
+        problems.append(f"flag forwarding is wrong: enabled={enabled}, disabled={disabled}")
+    path = "directory with spaces/gui.exe"
+    path_argv = build_argv("test_gui_long_path.py", {"gui": path})
+    if path_argv[-2:] != ["--gui", path]:
+        problems.append(f"path forwarding is wrong: {path_argv}")
     for name, keys in REQUIRED.items():
         if name not in TESTS:
             problems.append(f"REQUIRED lists an unknown test: {name}")
@@ -203,6 +241,13 @@ def selftest() -> int:
     argv = build_argv("test_vm.py", {"gui": "g.exe"})
     if len(argv) != 3:
         problems.append(f"forwarded an undeclared option: {argv}")
+    db_tests = select("db", False)
+    if not db_tests or any(TESTS[name][0] != "db" for name in db_tests):
+        problems.append(f"explicit db selection is wrong: {db_tests}")
+    if any(TESTS[name][0] == "db" for name in select("all", False)):
+        problems.append("default all selection unexpectedly includes db tests")
+    if check_ready("test_bridge.py", "db", {"db-config": "example.cnf"}) is not None:
+        problems.append("db test with its required arguments is still skipped")
     for name in TESTS:
         if not (TESTS_DIR / name).is_file():
             problems.append(f"missing file {name}")
@@ -227,6 +272,13 @@ def main() -> int:
             parser.error(f"--arg expects NAME=VALUE: {item}")
         key, value = item.split("=", 1)
         options[key] = value
+    flag_names = {option for _, option in FLAG_OPTIONS}
+    for key, value in options.items():
+        if key in flag_names:
+            try:
+                parse_flag(value)
+            except ValueError as error:
+                parser.error(f"--arg {key}={value}: {error}")
 
     if args.selftest:
         return selftest()
